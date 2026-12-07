@@ -1,0 +1,130 @@
+use crate::lexer::Token;
+use std::collections::VecDeque;
+
+type Identifier = String;
+
+#[derive(Debug)]
+pub enum Expression {
+    Constant(i64),
+}
+
+#[derive(Debug)]
+pub enum Statement {
+    Return(Expression),
+}
+#[derive(Debug)]
+pub struct Function {
+    name: Identifier,
+    body: Statement,
+}
+
+#[derive(Debug)]
+pub struct Program(Function);
+
+#[derive(Debug)]
+pub enum ParserError {
+    UnexpectedToken { expected: String, found: Token },
+    UnexpectedEndOfInput,
+}
+
+type ASTRoot = Program;
+
+#[derive(Debug)]
+pub struct Parser {
+    tokens: VecDeque<Token>,
+}
+impl Parser {
+    pub fn new(tokens: Vec<Token>) -> Self {
+        Self {
+            tokens: VecDeque::from(tokens),
+        }
+    }
+    pub fn parse(&mut self) -> Result<ASTRoot, ParserError> {
+        let root = self.parse_program()?;
+        Ok(root)
+    }
+    fn take_token(&mut self) -> Result<Token, ParserError> {
+        let token = self
+            .tokens
+            .pop_front()
+            .ok_or(ParserError::UnexpectedEndOfInput)?;
+        Ok(token)
+    }
+    fn expect(&mut self, expected: Token) -> Result<(), ParserError> {
+        match self.take_token() {
+            Ok(token) => {
+                if token != expected {
+                    Err(ParserError::UnexpectedToken {
+                        expected: format!("{:?}", expected),
+                        found: token,
+                    })
+                } else {
+                    Ok(())
+                }
+            }
+            Err(e) => Err(e),
+        }
+    }
+    fn expect_identifier(&mut self) -> Result<String, ParserError> {
+        match self.take_token()? {
+            Token::Identifier(name) => Ok(name),
+            other => Err(ParserError::UnexpectedToken {
+                expected: "Identifier".to_owned(),
+                found: other,
+            }),
+        }
+    }
+    fn parse_statement(&mut self) -> Result<Statement, ParserError> {
+        self.expect(Token::ReturnKeyword)?;
+        let return_val = self.parse_expression()?;
+        self.expect(Token::Semicolon)?;
+        Ok(Statement::Return(return_val))
+    }
+    fn parse_expression(&mut self) -> Result<Expression, ParserError> {
+        let token = self.take_token()?;
+        match token {
+            Token::Constant(v) => Ok(Expression::Constant(v)),
+            _ => Err(ParserError::UnexpectedToken {
+                expected: "Expression".to_owned(),
+                found: token,
+            }),
+        }
+    }
+    fn parse_function(&mut self) -> Result<Function, ParserError> {
+        self.expect(Token::IntKeyword)?;
+        let name = self.expect_identifier()?;
+        self.expect(Token::OpenParenthesis)?;
+        self.expect(Token::VoidKeyword)?;
+        self.expect(Token::CloseParenthesis)?;
+        self.expect(Token::OpenBrace)?;
+        let body = self.parse_statement()?;
+        self.expect(Token::CloseBrace)?;
+        Ok(Function { name, body })
+    }
+    fn parse_program(&mut self) -> Result<Program, ParserError> {
+        let function = self.parse_function()?;
+        match self.take_token() {
+            Ok(token) => Err(ParserError::UnexpectedToken {
+                expected: "End of file".to_owned(),
+                found: token,
+            }),
+            _ => Ok(Program(function)),
+        }
+    }
+}
+
+pub fn pretty_print(root: &ASTRoot) {
+    println!("{:#?}", root);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parser_errors_on_bad_statement() {
+        let mut parser = Parser::new(vec![Token::Constant(2), Token::Semicolon]);
+        let result = parser.parse();
+        assert!(result.is_err())
+    }
+}
