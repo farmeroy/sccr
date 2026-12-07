@@ -3,25 +3,25 @@ use std::collections::VecDeque;
 
 type Identifier = String;
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum Expression {
     Constant(i64),
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum Statement {
     Return(Expression),
 }
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Function {
-    name: Identifier,
-    body: Statement,
+    pub name: Identifier,
+    pub body: Statement,
 }
 
-#[derive(Debug)]
-pub struct Program(Function);
+#[derive(Debug, PartialEq)]
+pub struct Program(pub Function);
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum ParserError {
     UnexpectedToken { expected: String, found: Token },
     UnexpectedEndOfInput,
@@ -119,6 +119,9 @@ pub fn pretty_print(root: &ASTRoot) {
 
 #[cfg(test)]
 mod tests {
+
+    use std::vec;
+
     use super::*;
 
     #[test]
@@ -126,5 +129,22 @@ mod tests {
         let mut parser = Parser::new(vec![Token::Constant(2), Token::Semicolon]);
         let result = parser.parse();
         assert!(result.is_err())
+    }
+    #[test]
+    fn parser_parse_simple_statement() {
+        let mut parser = Parser::new(vec![
+            Token::ReturnKeyword,
+            Token::Constant(2),
+            Token::Semicolon,
+        ]);
+        let result = parser.parse_statement().unwrap();
+        assert_eq!(result, Statement::Return(Expression::Constant(2)))
+    }
+    #[test]
+    fn parser_parse_expression_constant() {
+        let result = Parser::new(vec![Token::Constant(2)])
+            .parse_expression()
+            .unwrap();
+        assert_eq!(result, Expression::Constant(2))
     }
 }
