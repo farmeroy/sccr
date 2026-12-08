@@ -19,10 +19,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     Command::new("gcc")
         .args(["-E", "-P", &path, "-o", "to_process.i"])
         .status()?;
-    let mut file = File::open("to_process.i").expect("Could not open file");
+    let mut pre_processed_file = File::open("to_process.i").expect("Could not open file");
     let mut contents = String::new();
-    file.read_to_string(&mut contents)?;
+    pre_processed_file.read_to_string(&mut contents)?;
 
+    std::fs::remove_file("to_process.i")?;
     let tokens = lexer::lex(&contents);
     match &tokens {
         Ok(r) => println!("{:?}", r),
