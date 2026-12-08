@@ -1,11 +1,23 @@
-use std::{fmt::Write, fs::File, path::Path};
+use std::{
+    error::Error,
+    fmt::{Display, Write},
+};
 
-use crate::parser;
+use crate::{assembler::Operand::Register, parser};
 
 #[derive(Debug, PartialEq)]
 pub enum Operand {
     Imm(i64),
     Register,
+}
+
+impl Display for Operand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match *self {
+            Operand::Imm(v) => write!(f, "${}", v),
+            Register => write!(f, "%eax"),
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -24,7 +36,6 @@ pub struct Function {
 
 #[derive(Debug, PartialEq)]
 pub enum AssemblerError {
-    UnexpectedNode,
     FormatError(std::fmt::Error),
 }
 
@@ -66,15 +77,8 @@ pub fn gen_program(ast_program: parser::Program) -> Program {
     Program(gen_function(ast_program.0))
 }
 
-pub fn emit_assembly_to_file(
-    ast: parser::Program,
-    output_path: String,
-) -> Result<String, AssemblerError> {
+pub fn emit_assembly_to_file(ast: parser::Program) -> Result<String, AssemblerError> {
     let program = gen_program(ast);
-    // 2. since we are on linux
-    // we need to add `.section .note.GNU-stack,"",@progbits` to then end
-    // traverse the assembly ast and translate
-    // line breaks between instructions
     let mut contents = String::new();
     let function_definition = program.0;
     let name = function_definition.name;
@@ -83,17 +87,13 @@ pub fn emit_assembly_to_file(
     writeln!(contents, "{}:", name)?;
     for instruction in &instructions {
         match instruction {
-            Instruction::Mov { src: s, dst: d } => match s {
-                Operand::Imm(v) => writeln!(contents, "    movl  ${},  %eax", v)?,
-                _ => {
-                    ();
-                }
-            },
+            Instruction::Mov { src: s, dst: d } => writeln!(contents, "    movl  {},  {}", s, d)?,
             Instruction::Ret => {
                 writeln!(contents, "    ret")?;
             }
         };
     }
+    // we need to add `.section .note.GNU-stack,"",@progbits` to then end
     writeln!(contents, r#"    .section .note.GNU-stack,"",@progbits"#)?;
 
     Ok(contents)
@@ -101,7 +101,6 @@ pub fn emit_assembly_to_file(
 
 #[cfg(test)]
 mod tests {
-    use std::future;
 
     use super::*;
 
@@ -125,7 +124,7 @@ mod tests {
             name: "main".into(),
             body: parser::Statement::Return(parser::Expression::Constant(2)),
         });
-        let result = emit_assembly_to_file(program, "test.s".into()).unwrap();
+        let result = emit_assembly_to_file(program).unwrap();
         let expected = r#"    .globl  main
 main:
     movl  $2,  %eax
