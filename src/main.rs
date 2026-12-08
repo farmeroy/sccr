@@ -5,6 +5,7 @@ use std::{
     error::Error,
     fs::File,
     io::prelude::*,
+    path::Path,
     process::{exit, Command},
 };
 
@@ -15,15 +16,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         exit(1);
     }
     let path = args.last().expect("Needs a path arg");
-    File::create("to_process.i").unwrap();
+    let path = Path::new(path);
+    let to_process_path = path.with_extension("i");
+    File::create(&to_process_path)?;
     Command::new("gcc")
-        .args(["-E", "-P", &path, "-o", "to_process.i"])
+        .args(["-E", "-P"])
+        .arg(&path)
+        .arg("-o")
+        .arg(&to_process_path)
         .status()?;
-    let mut pre_processed_file = File::open("to_process.i").expect("Could not open file");
+    let mut pre_processed_file = File::open(&path).expect("Could not open file");
     let mut contents = String::new();
     pre_processed_file.read_to_string(&mut contents)?;
 
-    std::fs::remove_file("to_process.i")?;
+    std::fs::remove_file(to_process_path)?;
     let tokens = lexer::lex(&contents);
     match &tokens {
         Ok(r) => println!("{:?}", r),
@@ -49,19 +55,30 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     let assembly_ast = assembler::emit_assembly_to_file(root?)?;
-    let (out_name, _) = path.split_once('.').unwrap();
-    let mut out = File::create_new(format!("{}.s", out_name))?;
+    let ams_path = path.with_extension("s");
+    let exe_path = path.with_extension("");
+    let mut out = match File::create(&ams_path) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("Error creating file {:?}", ams_path);
+            eprintln!("{:?}", e);
+            exit(1)
+        }
+    };
     out.write(&assembly_ast.into_bytes())
         .expect("Could not write to out path");
 
     Command::new("gcc")
-        .args([
-            format!("{}.s", out_name),
-            "-o".to_owned(),
-            out_name.to_owned(),
-        ])
+        .arg(&ams_path)
+        .arg("-o")
+        .arg(exe_path)
         .status()?;
-    std::fs::remove_file(format!("{}.s", out_name))?;
-
-    Ok(())
+    match std::fs::remove_file(&ams_path) {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            eprintln!("Error removing file: {:?}", ams_path);
+            eprintln!("{:?}", e);
+            exit(1)
+        }
+    }
 }

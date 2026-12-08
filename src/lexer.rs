@@ -47,7 +47,7 @@ pub struct LexError(String);
 
 impl fmt::Display for LexError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Could not lex token from chars: {:?}", self)
+        write!(f, "Could not lex token from chars: {:?}", self.0)
     }
 }
 
