@@ -2,41 +2,13 @@ mod assembler;
 mod lexer;
 mod parser;
 use std::{
+    error::Error,
     fs::File,
     io::prelude::*,
     process::{exit, Command},
 };
 
-#[derive(Debug)]
-enum CompilerError {
-    LexError(lexer::LexError),
-    ParserError(parser::ParserError),
-    AssemblerError(assembler::AssemblerError),
-    IoError(std::io::Error),
-}
-
-impl From<std::io::Error> for CompilerError {
-    fn from(value: std::io::Error) -> Self {
-        CompilerError::IoError(value)
-    }
-}
-impl From<lexer::LexError> for CompilerError {
-    fn from(value: lexer::LexError) -> Self {
-        CompilerError::LexError(value)
-    }
-}
-impl From<parser::ParserError> for CompilerError {
-    fn from(value: parser::ParserError) -> Self {
-        CompilerError::ParserError(value)
-    }
-}
-impl From<assembler::AssemblerError> for CompilerError {
-    fn from(value: assembler::AssemblerError) -> Self {
-        CompilerError::AssemblerError(value)
-    }
-}
-
-fn main() -> Result<(), CompilerError> {
+fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         println!("Missing args");

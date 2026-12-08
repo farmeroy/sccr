@@ -35,17 +35,6 @@ pub struct Function {
 }
 
 #[derive(Debug, PartialEq)]
-pub enum AssemblerError {
-    FormatError(std::fmt::Error),
-}
-
-impl From<std::fmt::Error> for AssemblerError {
-    fn from(value: std::fmt::Error) -> Self {
-        AssemblerError::FormatError(value)
-    }
-}
-
-#[derive(Debug, PartialEq)]
 pub struct Program(Function);
 
 fn gen_operand(exp: parser::Expression) -> Operand {
@@ -77,7 +66,7 @@ pub fn gen_program(ast_program: parser::Program) -> Program {
     Program(gen_function(ast_program.0))
 }
 
-pub fn emit_assembly_to_file(ast: parser::Program) -> Result<String, AssemblerError> {
+pub fn emit_assembly_to_file(ast: parser::Program) -> Result<String, Box<dyn Error>> {
     let program = gen_program(ast);
     let mut contents = String::new();
     let function_definition = program.0;

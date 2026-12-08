@@ -1,5 +1,5 @@
 use crate::lexer::Token;
-use std::collections::VecDeque;
+use std::{collections::VecDeque, error::Error, fmt::Display};
 
 type Identifier = String;
 
@@ -25,6 +25,19 @@ pub struct Program(pub Function);
 pub enum ParserError {
     UnexpectedToken { expected: String, found: Token },
     UnexpectedEndOfInput,
+}
+
+impl Error for ParserError {}
+
+impl Display for ParserError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ParserError::UnexpectedToken { expected, found } => {
+                write!(f, "{}, {:?}", expected, found)
+            }
+            ParserError::UnexpectedEndOfInput => write!(f, "UnexpectedEndOfInput"),
+        }
+    }
 }
 
 type ASTRoot = Program;
