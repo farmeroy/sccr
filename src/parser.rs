@@ -1,4 +1,4 @@
-use crate::lexer::Token;
+use crate::lexer::{self, Token};
 use std::{collections::VecDeque, error::Error, fmt::Display};
 
 type Identifier = String;
@@ -13,6 +13,7 @@ pub enum Expression {
 pub enum UnaryOperator {
     Complement,
     Negate,
+    Decrement,
 }
 
 #[derive(Debug, PartialEq)]
@@ -104,19 +105,43 @@ impl Parser {
         Ok(Statement::Return(return_val))
     }
     fn parse_expression(&mut self) -> Result<Expression, ParserError> {
-        let token = self
+        let next_token = self
             .peek()
             .cloned()
             .ok_or(ParserError::UnexpectedEndOfInput)?;
-        match token {
+        match next_token {
             Token::Constant(v) => {
-                self.tokens.pop_front();
+                self.take_token()?;
                 Ok(Expression::Constant(v.to_owned()))
             }
-            Token::Unary(_) => todo!(),
+            Token::Unary(_) => {
+                let operator = self.parse_unop()?;
+                let inner_exp = self.parse_expression()?;
+                Ok(Expression::Unary(operator, Box::new(inner_exp)))
+            }
+            Token::OpenParenthesis => {
+                self.take_token()?;
+                let inner_exp = self.parse_expression()?;
+                self.expect(Token::CloseParenthesis)?;
+                Ok(inner_exp)
+            }
             _ => Err(ParserError::UnexpectedToken {
                 expected: "Expression".to_owned(),
-                found: token,
+                found: next_token,
+            }),
+        }
+    }
+    fn parse_unop(&mut self) -> Result<UnaryOperator, ParserError> {
+        let token = self.take_token()?;
+        match token {
+            Token::Unary(lexer::UnaryOperator::BitwiseComplimentOperator) => {
+                Ok(UnaryOperator::Complement)
+            }
+            Token::Unary(lexer::UnaryOperator::NegationOperator) => Ok(UnaryOperator::Negate),
+            Token::Unary(lexer::UnaryOperator::DecrementOperator) => Ok(UnaryOperator::Decrement),
+            found => Err(ParserError::UnexpectedToken {
+                expected: "Unary".to_owned(),
+                found,
             }),
         }
     }
@@ -180,7 +205,7 @@ mod tests {
     #[test]
     fn parses_unary_expression() {
         let result = Parser::new(vec![
-            Token::Unary(crate::lexer::UnaryOperator::NegationOperator),
+            Token::Unary(lexer::UnaryOperator::NegationOperator),
             Token::Constant(2),
         ])
         .parse_expression()
@@ -189,5 +214,49 @@ mod tests {
             result,
             Expression::Unary(UnaryOperator::Negate, Box::new(Expression::Constant(2)))
         )
+    }
+    #[test]
+    fn parses_expression_inside_parenths() {
+        let result = Parser::new(vec![
+            Token::OpenParenthesis,
+            Token::Unary(lexer::UnaryOperator::NegationOperator),
+            Token::OpenParenthesis,
+            Token::Constant(2),
+            Token::CloseParenthesis,
+            Token::CloseParenthesis,
+        ])
+        .parse_expression()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::Unary(UnaryOperator::Negate, Box::new(Expression::Constant(2)))
+        )
+    }
+    #[test]
+    fn parses_expression_inside_nested_parenths() {
+        let result = Parser::new(vec![
+            Token::OpenParenthesis,
+            Token::OpenParenthesis,
+            Token::OpenParenthesis,
+            Token::Constant(2),
+            Token::CloseParenthesis,
+            Token::CloseParenthesis,
+            Token::CloseParenthesis,
+        ])
+        .parse_expression()
+        .unwrap();
+        assert_eq!(result, Expression::Constant(2))
+    }
+    #[test]
+    fn malformed_expression_errors() {
+        let result = Parser::new(vec![
+            Token::OpenParenthesis,
+            Token::OpenParenthesis,
+            Token::OpenParenthesis,
+            Token::Constant(2),
+            Token::CloseParenthesis,
+        ])
+        .parse_expression();
+        assert!(result.is_err())
     }
 }
