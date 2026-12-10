@@ -40,6 +40,7 @@ pub struct Program(Function);
 fn gen_operand(exp: parser::Expression) -> Operand {
     match exp {
         parser::Expression::Constant(v) => Operand::Imm(v),
+        _ => todo!(),
     }
 }
 fn gen_instruction(statement: parser::Statement) -> Vec<Instruction> {

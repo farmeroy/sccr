@@ -6,6 +6,13 @@ type Identifier = String;
 #[derive(Debug, PartialEq)]
 pub enum Expression {
     Constant(i64),
+    Unary(UnaryOperator, Box<Expression>),
+}
+
+#[derive(Debug, PartialEq)]
+pub enum UnaryOperator {
+    Complement,
+    Negate,
 }
 
 #[derive(Debug, PartialEq)]
@@ -56,6 +63,9 @@ impl Parser {
         let root = self.parse_program()?;
         Ok(root)
     }
+    fn peek(&self) -> Option<&Token> {
+        self.tokens.front()
+    }
     fn take_token(&mut self) -> Result<Token, ParserError> {
         let token = self
             .tokens
@@ -94,9 +104,16 @@ impl Parser {
         Ok(Statement::Return(return_val))
     }
     fn parse_expression(&mut self) -> Result<Expression, ParserError> {
-        let token = self.take_token()?;
+        let token = self
+            .peek()
+            .cloned()
+            .ok_or(ParserError::UnexpectedEndOfInput)?;
         match token {
-            Token::Constant(v) => Ok(Expression::Constant(v)),
+            Token::Constant(v) => {
+                self.tokens.pop_front();
+                Ok(Expression::Constant(v.to_owned()))
+            }
+            Token::Unary(_) => todo!(),
             _ => Err(ParserError::UnexpectedToken {
                 expected: "Expression".to_owned(),
                 found: token,
@@ -159,5 +176,18 @@ mod tests {
             .parse_expression()
             .unwrap();
         assert_eq!(result, Expression::Constant(2))
+    }
+    #[test]
+    fn parses_unary_expression() {
+        let result = Parser::new(vec![
+            Token::Unary(crate::lexer::UnaryOperator::NegationOperator),
+            Token::Constant(2),
+        ])
+        .parse_expression()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::Unary(UnaryOperator::Negate, Box::new(Expression::Constant(2)))
+        )
     }
 }

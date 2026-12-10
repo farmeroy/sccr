@@ -3,7 +3,7 @@ use regex::Regex;
 use core::fmt;
 use std::sync::LazyLock;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Token {
     Identifier(String),
     Constant(i64),
@@ -15,6 +15,11 @@ pub enum Token {
     CloseBrace,
     ReturnKeyword,
     Semicolon,
+    Unary(UnaryOperator),
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum UnaryOperator {
     BitwiseComplimentOperator,
     NegationOperator,
     DecrementOperator,
@@ -43,11 +48,13 @@ static RULES: LazyLock<Vec<(Regex, MakeToken)>> = LazyLock::new(|| {
         (Regex::new(r"^\}").unwrap(), |_| Ok(Token::CloseBrace)),
         (Regex::new(r"^\;").unwrap(), |_| Ok(Token::Semicolon)),
         (Regex::new(r"^~").unwrap(), |_| {
-            Ok(Token::BitwiseComplimentOperator)
+            Ok(Token::Unary(UnaryOperator::BitwiseComplimentOperator))
         }),
-        (Regex::new(r"^-").unwrap(), |_| Ok(Token::NegationOperator)),
+        (Regex::new(r"^-").unwrap(), |_| {
+            Ok(Token::Unary(UnaryOperator::NegationOperator))
+        }),
         (Regex::new(r"^--").unwrap(), |_| {
-            Ok(Token::DecrementOperator)
+            Ok(Token::Unary(UnaryOperator::DecrementOperator))
         }),
     ]
 });
@@ -90,6 +97,8 @@ pub fn lex(input: &str) -> Result<Vec<Token>, LexError> {
 #[cfg(test)]
 mod tests {
     use std::vec;
+
+    use crate::lexer::UnaryOperator::BitwiseComplimentOperator;
 
     use super::*;
 
@@ -151,44 +160,52 @@ mod tests {
     #[test]
     fn lexes_a_bitwise_compliment_operator() {
         let result = lex("~").unwrap();
-        assert_eq!(result, vec![Token::BitwiseComplimentOperator]);
-        assert!(result.contains(&Token::BitwiseComplimentOperator));
+        assert_eq!(
+            result,
+            vec![Token::Unary(UnaryOperator::BitwiseComplimentOperator)]
+        );
+        assert!(result.contains(&Token::Unary(UnaryOperator::BitwiseComplimentOperator)));
         let result = lex("~5").unwrap();
-        assert!(result.contains(&Token::BitwiseComplimentOperator));
+        assert!(result.contains(&Token::Unary(UnaryOperator::BitwiseComplimentOperator)));
         let result = lex("~~").unwrap();
         assert_eq!(
             result,
             vec![
-                Token::BitwiseComplimentOperator,
-                Token::BitwiseComplimentOperator
+                Token::Unary(UnaryOperator::BitwiseComplimentOperator),
+                Token::Unary(UnaryOperator::BitwiseComplimentOperator)
             ]
         )
     }
     #[test]
     fn lexes_a_negation_operator() {
         let result = lex("-5").unwrap();
-        assert!(result.contains(&Token::NegationOperator));
+        assert!(result.contains(&Token::Unary(UnaryOperator::NegationOperator)));
         let result = lex("--5").unwrap();
-        assert!(!result.contains(&Token::NegationOperator));
+        assert!(!result.contains(&Token::Unary(UnaryOperator::NegationOperator)));
     }
     #[test]
     fn lexes_a_decrement_operator() {
         let result = lex("--").unwrap();
-        assert_eq!(result, vec![Token::DecrementOperator]);
+        assert_eq!(result, vec![Token::Unary(UnaryOperator::DecrementOperator)]);
     }
     #[test]
     fn lexes_adjacent_decrement_operators() {
         let result = lex("----").unwrap();
-        let multiple_operators = vec![Token::DecrementOperator, Token::DecrementOperator];
-        assert_eq!(result, multiple_operators);
+        assert_eq!(
+            result,
+            vec![
+                Token::Unary(UnaryOperator::DecrementOperator),
+                Token::Unary(UnaryOperator::DecrementOperator)
+            ]
+        );
     }
     #[test]
     fn lexes_separated_decrement_operators() {
         let result = lex("--5--").unwrap();
         let split_operators = vec![
-            Token::DecrementOperator,
+            Token::Unary(UnaryOperator::DecrementOperator),
             Token::Constant(5),
-            Token::DecrementOperator,
+            Token::Unary(UnaryOperator::DecrementOperator),
         ];
         assert_eq!(result, split_operators);
     }
@@ -197,7 +214,10 @@ mod tests {
         let result = lex("---").unwrap();
         assert_eq!(
             result,
-            vec![Token::DecrementOperator, Token::NegationOperator]
+            vec![
+                Token::Unary(UnaryOperator::DecrementOperator),
+                Token::Unary(UnaryOperator::NegationOperator),
+            ]
         )
     }
 }
