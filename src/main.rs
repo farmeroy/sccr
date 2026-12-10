@@ -25,11 +25,12 @@ fn main() -> Result<(), Box<dyn Error>> {
         .arg("-o")
         .arg(&to_process_path)
         .status()?;
-    let mut pre_processed_file = File::open(&path).expect("Could not open file");
+    let mut pre_processed_file = File::open(&to_process_path).expect("Could not open file");
     let mut contents = String::new();
     pre_processed_file.read_to_string(&mut contents)?;
 
     std::fs::remove_file(to_process_path)?;
+
     let tokens = lexer::lex(&contents);
     match &tokens {
         Ok(r) => println!("{:?}", r),
