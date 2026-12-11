@@ -1,6 +1,7 @@
 mod assembler;
 mod lexer;
 mod parser;
+mod tacky;
 use std::{
     error::Error,
     fs::File,
@@ -55,6 +56,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.contains(&"--parse".to_string()) {
         return Ok(());
     }
+
+    let mut tacky = tacky::TackyGenerator::new();
+    tacky.emit(root?)?;
+    let tacky_instructions = tacky.return_instructions();
+
+    if args.contains(&"--tacky".to_string()) {
+        println!("{:#?}", tacky_instructions);
+        return Ok(());
+    }
+
+    let root = parser.parse();
     let assembly_ast = assembler::emit_assembly_to_file(root?)?;
     let ams_path = path.with_extension("s");
     let exe_path = path.with_extension("");

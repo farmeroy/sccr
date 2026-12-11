@@ -48,7 +48,7 @@ impl Display for ParserError {
     }
 }
 
-type ASTRoot = Program;
+pub type ASTRoot = Program;
 
 #[derive(Debug)]
 pub struct Parser {
