@@ -36,6 +36,7 @@ pub enum Val {
 pub enum UnaryOperator {
     Complement,
     Negate,
+    Decrement,
 }
 
 pub type Identifier = String;
@@ -48,76 +49,61 @@ impl TackyGenerator {
     pub fn new() -> Self {
         Self { int_count: 0 }
     }
-    fn make_temporary(&mut self) -> Result<Identifier, Box<dyn error::Error>> {
+    fn make_temporary(&mut self) -> Identifier {
         let tmp = format!("tmp.{}", self.int_count);
         self.int_count = self.int_count.add(1);
-        Ok(tmp)
+        tmp
     }
-    fn convert_unop(
-        &self,
-        op: parser::UnaryOperator,
-    ) -> Result<UnaryOperator, Box<dyn error::Error>> {
+    fn convert_unop(&self, op: parser::UnaryOperator) -> UnaryOperator {
         match op {
-            parser::UnaryOperator::Complement => Ok(UnaryOperator::Complement),
-            parser::UnaryOperator::Negate => Ok(UnaryOperator::Negate),
-            _ => Err("Unexpected Unary Operator".into()),
+            parser::UnaryOperator::Complement => UnaryOperator::Complement,
+            parser::UnaryOperator::Negate => UnaryOperator::Negate,
+            parser::UnaryOperator::Decrement => UnaryOperator::Decrement,
         }
     }
-    fn emit_return(
-        &mut self,
-        e: parser::Statement,
-        out: &mut Vec<Instruction>,
-    ) -> Result<(), Box<dyn error::Error>> {
+    fn emit_statement(&mut self, e: parser::Statement, out: &mut Vec<Instruction>) {
         match e {
             parser::Statement::Return(v) => {
                 let result = Instruction::Return {
-                    val: self.emit_val(v, out)?,
+                    val: self.emit_val(v, out),
                 };
                 out.push(result);
-                Ok(())
             }
         }
     }
-    fn emit_val(
-        &mut self,
-        e: parser::Expression,
-        out: &mut Vec<Instruction>,
-    ) -> Result<Val, Box<dyn error::Error>> {
+    fn emit_val(&mut self, e: parser::Expression, out: &mut Vec<Instruction>) -> Val {
         match e {
-            parser::Expression::Constant(v) => Ok(Val::Constant(v)),
+            parser::Expression::Constant(v) => Val::Constant(v),
             parser::Expression::Unary(op, inner) => {
-                let src = self.emit_val(*inner, out)?;
-                let dst_name = self.make_temporary()?;
+                let src = self.emit_val(*inner, out);
+                let dst_name = self.make_temporary();
                 let dst = Val::Var(dst_name);
-                let tacky_op = self.convert_unop(op)?;
+                let tacky_op = self.convert_unop(op);
                 out.push(Instruction::Unary {
                     operator: tacky_op,
                     src,
                     dst: dst.clone(),
                 });
-                Ok(dst)
+                dst
             }
         }
     }
-    pub fn emit_program(&mut self, p: parser::Program) -> Result<Program, Box<dyn error::Error>> {
-        Ok(Program {
-            function_definition: self.emit_function(p.0)?,
-        })
+    pub fn emit_program(&mut self, p: parser::Program) -> Program {
+        Program {
+            function_definition: self.emit_function(p.0),
+        }
     }
-    pub fn emit_function(
-        &mut self,
-        function: parser::Function,
-    ) -> Result<Function, Box<dyn error::Error>> {
+    pub fn emit_function(&mut self, function: parser::Function) -> Function {
         let statement = function.body;
         let mut instructions = vec![];
-        self.emit_return(statement, &mut instructions)?;
-        Ok(Function {
+        self.emit_statement(statement, &mut instructions);
+        Function {
             identifier: function.name,
             body: instructions,
-        })
+        }
     }
-    pub fn emit(&mut self, ast: parser::ASTRoot) -> Result<Program, Box<dyn error::Error>> {
-        Ok(self.emit_program(ast)?)
+    pub fn emit(&mut self, ast: parser::ASTRoot) -> Program {
+        self.emit_program(ast)
     }
 }
 
@@ -127,60 +113,50 @@ mod tests {
 
     #[test]
     fn emits_expression_constant() {
-        let result = TackyGenerator::new()
-            .emit_val(parser::Expression::Constant(2), &mut vec![])
-            .unwrap();
+        let result = TackyGenerator::new().emit_val(parser::Expression::Constant(2), &mut vec![]);
         assert_eq!(result, Val::Constant(2));
     }
     #[test]
     fn emits_nested_constant() {
-        let result = TackyGenerator::new()
-            .emit_val(
-                parser::Expression::Unary(
-                    parser::UnaryOperator::Complement,
-                    Box::new(parser::Expression::Constant(2)),
-                ),
-                &mut vec![],
-            )
-            .unwrap();
+        let result = TackyGenerator::new().emit_val(
+            parser::Expression::Unary(
+                parser::UnaryOperator::Complement,
+                Box::new(parser::Expression::Constant(2)),
+            ),
+            &mut vec![],
+        );
         assert_eq!(result, Val::Var("tmp.0".to_owned()));
     }
     #[test]
     fn emmit_increments_tmp_val() {
         let mut tacky = TackyGenerator::new();
-        let result = tacky
-            .emit_val(
-                parser::Expression::Unary(
-                    parser::UnaryOperator::Complement,
-                    Box::new(parser::Expression::Constant(2)),
-                ),
-                &mut vec![],
-            )
-            .unwrap();
+        let result = tacky.emit_val(
+            parser::Expression::Unary(
+                parser::UnaryOperator::Complement,
+                Box::new(parser::Expression::Constant(2)),
+            ),
+            &mut vec![],
+        );
         assert_eq!(result, Val::Var("tmp.0".to_owned()));
-        let result = tacky
-            .emit_val(
-                parser::Expression::Unary(
-                    parser::UnaryOperator::Complement,
-                    Box::new(parser::Expression::Constant(2)),
-                ),
-                &mut vec![],
-            )
-            .unwrap();
+        let result = tacky.emit_val(
+            parser::Expression::Unary(
+                parser::UnaryOperator::Complement,
+                Box::new(parser::Expression::Constant(2)),
+            ),
+            &mut vec![],
+        );
         assert_eq!(result, Val::Var("tmp.1".to_owned()));
     }
     #[test]
     fn emmit_return() {
         let mut result: Vec<Instruction> = vec![];
-        TackyGenerator::new()
-            .emit_return(
-                parser::Statement::Return(parser::Expression::Unary(
-                    parser::UnaryOperator::Complement,
-                    Box::new(parser::Expression::Constant(2)),
-                )),
-                &mut result,
-            )
-            .unwrap();
+        TackyGenerator::new().emit_statement(
+            parser::Statement::Return(parser::Expression::Unary(
+                parser::UnaryOperator::Complement,
+                Box::new(parser::Expression::Constant(2)),
+            )),
+            &mut result,
+        );
         assert!(result.contains(&Instruction::Return {
             val: Val::Var("tmp.0".to_owned())
         }));
@@ -188,15 +164,13 @@ mod tests {
     #[test]
     fn emits_tacky() {
         let mut tacky = TackyGenerator::new();
-        let result = tacky
-            .emit(parser::Program(parser::Function {
-                name: "test".to_string(),
-                body: parser::Statement::Return(parser::Expression::Unary(
-                    parser::UnaryOperator::Complement,
-                    Box::new(parser::Expression::Constant(2)),
-                )),
-            }))
-            .unwrap();
+        let result = tacky.emit(parser::Program(parser::Function {
+            name: "test".to_string(),
+            body: parser::Statement::Return(parser::Expression::Unary(
+                parser::UnaryOperator::Complement,
+                Box::new(parser::Expression::Constant(2)),
+            )),
+        }));
         assert_eq!(
             result,
             Program {

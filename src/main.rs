@@ -44,7 +44,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    let mut parser = parser::Parser::new(tokens.unwrap());
+    let mut parser = parser::Parser::new(tokens.clone().unwrap());
     let root = parser.parse();
     match &root {
         Ok(r) => parser::pretty_print(&r),
@@ -58,15 +58,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let mut tacky = tacky::TackyGenerator::new();
-    let tacky_instructions = tacky.emit(root?)?;
+    let tacky_instructions = tacky.emit(root?);
 
     if args.contains(&"--tacky".to_string()) {
         println!("{:#?}", tacky_instructions);
         return Ok(());
     }
 
+    let mut parser = parser::Parser::new(tokens.unwrap());
     let root = parser.parse();
-    let assembly_ast = assembler::emit_assembly_to_file(root?)?;
+    let assembly_ast = assembler::emit_assembly_to_file(root?);
     let ams_path = path.with_extension("s");
     let exe_path = path.with_extension("");
     let mut out = match File::create(&ams_path) {
