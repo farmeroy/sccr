@@ -1,4 +1,7 @@
-use std::fmt::{Display, Write};
+use std::{
+    error::Error,
+    fmt::{Display, Write},
+};
 
 use crate::{assembler::Operand::Register, parser};
 
@@ -64,26 +67,26 @@ pub fn gen_program(ast_program: parser::Program) -> Program {
     Program(gen_function(ast_program.0))
 }
 
-pub fn emit_assembly_to_file(ast: parser::Program) -> String {
+pub fn emit_assembly_to_file(ast: parser::Program) -> Result<String, Box<dyn Error>> {
     let program = gen_program(ast);
     let mut contents = String::new();
     let function_definition = program.0;
     let name = function_definition.name;
     let instructions = function_definition.instructions;
-    writeln!(contents, "    .globl  {}", name);
-    writeln!(contents, "{}:", name);
+    writeln!(contents, "    .globl  {}", name)?;
+    writeln!(contents, "{}:", name)?;
     for instruction in &instructions {
         match instruction {
-            Instruction::Mov { src: s, dst: d } => writeln!(contents, "    movl  {},  {}", s, d),
+            Instruction::Mov { src: s, dst: d } => writeln!(contents, "    movl  {},  {}", s, d)?,
             Instruction::Ret => {
-                writeln!(contents, "    ret")
+                writeln!(contents, "    ret")?;
             }
         };
     }
     // we need to add `.section .note.GNU-stack,"",@progbits` to then end
-    writeln!(contents, r#"    .section .note.GNU-stack,"",@progbits"#);
+    writeln!(contents, r#"    .section .note.GNU-stack,"",@progbits"#)?;
 
-    contents
+    Ok(contents)
 }
 
 #[cfg(test)]
@@ -111,7 +114,7 @@ mod tests {
             name: "main".into(),
             body: parser::Statement::Return(parser::Expression::Constant(2)),
         });
-        let result = emit_assembly_to_file(program);
+        let result = emit_assembly_to_file(program).unwrap();
         let expected = r#"    .globl  main
 main:
     movl  $2,  %eax

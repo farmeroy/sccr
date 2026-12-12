@@ -78,7 +78,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             exit(1)
         }
     };
-    out.write(&assembly_ast.into_bytes())
+    out.write(&assembly_ast.unwrap().into_bytes())
         .expect("Could not write to out path");
 
     Command::new("gcc")
