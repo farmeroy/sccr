@@ -58,8 +58,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let mut tacky = tacky::TackyGenerator::new();
-    tacky.emit(root?)?;
-    let tacky_instructions = tacky.return_instructions();
+    let tacky_instructions = tacky.emit(root?)?;
 
     if args.contains(&"--tacky".to_string()) {
         println!("{:#?}", tacky_instructions);
