@@ -1,16 +1,16 @@
-use std::{error, ops::Add};
+use std::ops::Add;
 
 use crate::parser;
 
 #[derive(Debug, PartialEq)]
 pub struct Program {
-    function_definition: Function,
+    pub function_definition: Function,
 }
 
 #[derive(Debug, PartialEq)]
 pub struct Function {
-    identifier: Identifier,
-    body: Vec<Instruction>,
+    pub identifier: Identifier,
+    pub body: Vec<Instruction>,
 }
 
 #[derive(Debug, PartialEq, Clone)]

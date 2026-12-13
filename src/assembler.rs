@@ -3,7 +3,7 @@ use std::{
     fmt::{Display, Write},
 };
 
-use crate::{assembler::Operand::Register, parser};
+use crate::{assembler::Operand::Register, tacky};
 
 #[derive(Debug, PartialEq)]
 pub enum Operand {
@@ -37,37 +37,40 @@ pub struct Function {
 #[derive(Debug, PartialEq)]
 pub struct Program(Function);
 
-fn gen_operand(exp: parser::Expression) -> Operand {
+fn gen_operand(exp: tacky::Val) -> Operand {
     match exp {
-        parser::Expression::Constant(v) => Operand::Imm(v),
+        tacky::Val::Constant(v) => Operand::Imm(v),
         _ => todo!(),
     }
 }
-fn gen_instruction(statement: parser::Statement) -> Vec<Instruction> {
-    match statement {
-        parser::Statement::Return(v) => {
-            vec![
-                Instruction::Mov {
-                    src: gen_operand(v),
+fn gen_instruction(instructions: Vec<tacky::Instruction>) -> Vec<Instruction> {
+    let mut result = vec![];
+    for instr in instructions {
+        match instr {
+            tacky::Instruction::Return { val } => {
+                result.push(Instruction::Mov {
+                    src: gen_operand(val),
                     dst: Operand::Register,
-                },
-                Instruction::Ret,
-            ]
+                });
+                result.push(Instruction::Ret)
+            }
+            tacky::Instruction::Unary { operator, src, dst } => todo!(),
         }
     }
+    return result;
 }
-fn gen_function(function: parser::Function) -> Function {
+fn gen_function(function: tacky::Function) -> Function {
     Function {
-        name: function.name,
+        name: function.identifier,
         instructions: gen_instruction(function.body),
     }
 }
 
-pub fn gen_program(ast_program: parser::Program) -> Program {
-    Program(gen_function(ast_program.0))
+pub fn gen_program(ast_program: tacky::Program) -> Program {
+    Program(gen_function(ast_program.function_definition))
 }
 
-pub fn emit_assembly_to_file(ast: parser::Program) -> Result<String, Box<dyn Error>> {
+pub fn emit_assembly_to_file(ast: tacky::Program) -> Result<String, Box<dyn Error>> {
     let program = gen_program(ast);
     let mut contents = String::new();
     let function_definition = program.0;
@@ -96,7 +99,9 @@ mod tests {
 
     #[test]
     fn generate_instruction_from_return() {
-        let res = gen_instruction(parser::Statement::Return(parser::Expression::Constant(2)));
+        let res = gen_instruction(vec![tacky::Instruction::Return {
+            val: tacky::Val::Constant(2),
+        }]);
         assert_eq!(
             res,
             vec![
@@ -110,10 +115,14 @@ mod tests {
     }
     #[test]
     fn emit_program_from_ast() {
-        let program = parser::Program(parser::Function {
-            name: "main".into(),
-            body: parser::Statement::Return(parser::Expression::Constant(2)),
-        });
+        let program = tacky::Program {
+            function_definition: tacky::Function {
+                identifier: "main".into(),
+                body: vec![tacky::Instruction::Return {
+                    val: tacky::Val::Constant(2),
+                }],
+            },
+        };
         let result = emit_assembly_to_file(program).unwrap();
         let expected = r#"    .globl  main
 main:

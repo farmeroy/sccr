@@ -58,16 +58,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let mut tacky = tacky::TackyGenerator::new();
-    let tacky_instructions = tacky.emit(root?);
+    let tacky_program = tacky.emit(root?);
 
     if args.contains(&"--tacky".to_string()) {
-        println!("{:#?}", tacky_instructions);
+        println!("{:#?}", tacky_program);
         return Ok(());
     }
 
-    let mut parser = parser::Parser::new(tokens.unwrap());
-    let root = parser.parse();
-    let assembly_ast = assembler::emit_assembly_to_file(root?);
+    let assembly_ast = assembler::emit_assembly_to_file(tacky_program);
     let ams_path = path.with_extension("s");
     let exe_path = path.with_extension("");
     let mut out = match File::create(&ams_path) {
