@@ -1,5 +1,3 @@
-use std::ops::Add;
-
 use crate::parser;
 
 #[derive(Debug, PartialEq)]
@@ -51,7 +49,7 @@ impl TackyGenerator {
     }
     fn make_temporary(&mut self) -> Identifier {
         let tmp = format!("tmp.{}", self.int_count);
-        self.int_count = self.int_count.add(1);
+        self.int_count += 1;
         tmp
     }
     fn convert_unop(&self, op: parser::UnaryOperator) -> UnaryOperator {

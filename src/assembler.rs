@@ -1,29 +1,52 @@
 use std::{
+    collections::HashMap,
     error::Error,
     fmt::{Display, Write},
 };
 
-use crate::{assembler::Operand::Register, tacky};
+use crate::tacky;
 
 #[derive(Debug, PartialEq)]
 pub enum Operand {
     Imm(i64),
-    Register,
+    Register(Reg),
+    Psuedo(Identifier),
+    Stack(ByteOffset),
+}
+type ByteOffset = i32;
+
+#[derive(Debug, PartialEq)]
+pub enum Reg {
+    AX,
+    R10,
 }
 
 impl Display for Operand {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match *self {
+        match self {
             Operand::Imm(v) => write!(f, "${}", v),
-            Register => write!(f, "%eax"),
+            Operand::Register(reg) => match reg {
+                Reg::AX => write!(f, "%eax"),
+                Reg::R10 => todo!(),
+            },
+            Operand::Psuedo(v) => write!(f, "{}", v),
+            Operand::Stack(v) => write!(f, "{}(%rbp)", v),
         }
     }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Operator {
+    Not,
+    Neg,
 }
 
 #[derive(Debug, PartialEq)]
 pub enum Instruction {
     Mov { src: Operand, dst: Operand },
     Ret,
+    Unary { operator: Operator, dst: Operand },
+    AllocateStack(i64),
 }
 
 pub type Identifier = String;
@@ -40,42 +63,96 @@ pub struct Program(Function);
 fn gen_operand(exp: tacky::Val) -> Operand {
     match exp {
         tacky::Val::Constant(v) => Operand::Imm(v),
-        _ => todo!(),
+        tacky::Val::Var(v) => Operand::Psuedo(v),
     }
 }
-fn gen_instruction(instructions: Vec<tacky::Instruction>) -> Vec<Instruction> {
+fn gen_instructions(instructions: Vec<tacky::Instruction>) -> Vec<Instruction> {
     let mut result = vec![];
     for instr in instructions {
         match instr {
             tacky::Instruction::Return { val } => {
                 result.push(Instruction::Mov {
                     src: gen_operand(val),
-                    dst: Operand::Register,
+                    dst: Operand::Register(Reg::AX),
                 });
                 result.push(Instruction::Ret)
             }
-            tacky::Instruction::Unary { operator, src, dst } => todo!(),
+            tacky::Instruction::Unary { operator, src, dst } => {
+                result.push(Instruction::Mov {
+                    src: gen_operand(src),
+                    dst: gen_operand(dst.clone()),
+                });
+                result.push(Instruction::Unary {
+                    operator: gen_operator(operator),
+                    dst: gen_operand(dst),
+                })
+            }
         }
     }
     return result;
 }
+fn gen_operator(op: tacky::UnaryOperator) -> Operator {
+    match op {
+        tacky::UnaryOperator::Complement => Operator::Not,
+        tacky::UnaryOperator::Negate => Operator::Neg,
+        _ => todo!(),
+    }
+}
 fn gen_function(function: tacky::Function) -> Function {
     Function {
         name: function.identifier,
-        instructions: gen_instruction(function.body),
+        instructions: gen_instructions(function.body),
     }
 }
 
-pub fn gen_program(ast_program: tacky::Program) -> Program {
+fn gen_program(ast_program: tacky::Program) -> Program {
     Program(gen_function(ast_program.function_definition))
 }
 
-pub fn emit_assembly_to_file(ast: tacky::Program) -> Result<String, Box<dyn Error>> {
-    let program = gen_program(ast);
+fn gen_stack_from_psuedo(
+    op: Operand,
+    stack: &mut HashMap<Identifier, ByteOffset>,
+    next_offset: &mut ByteOffset,
+) -> Operand {
+    match op {
+        Operand::Psuedo(v) => {
+            let offset = *stack.entry(v).or_insert_with(|| {
+                *next_offset -= 4;
+                *next_offset
+            });
+            Operand::Stack(offset)
+        }
+        _ => op,
+    }
+}
+
+fn replace_psuedo_registers(instructions: Vec<Instruction>) -> (Vec<Instruction>, ByteOffset) {
+    let mut result = vec![];
+    let mut stack: HashMap<Identifier, ByteOffset> = HashMap::new();
+    let mut next_offset = 0;
+    for instruction in instructions {
+        match instruction {
+            Instruction::Mov { src, dst } => result.push(Instruction::Mov {
+                src: gen_stack_from_psuedo(src, &mut stack, &mut next_offset),
+                dst: gen_stack_from_psuedo(dst, &mut stack, &mut next_offset),
+            }),
+            Instruction::Unary { operator, dst } => result.push(Instruction::Unary {
+                operator,
+                dst: gen_stack_from_psuedo(dst, &mut stack, &mut next_offset),
+            }),
+            _ => result.push(instruction),
+        }
+    }
+    (result, next_offset)
+}
+
+pub fn emit_assembly_to_file(tacky: tacky::Program) -> Result<String, Box<dyn Error>> {
+    let program = gen_program(tacky);
     let mut contents = String::new();
     let function_definition = program.0;
     let name = function_definition.name;
-    let instructions = function_definition.instructions;
+    let (instructions, _stack_size) = replace_psuedo_registers(function_definition.instructions);
+    println!("{:#?}", &instructions);
     writeln!(contents, "    .globl  {}", name)?;
     writeln!(contents, "{}:", name)?;
     for instruction in &instructions {
@@ -84,6 +161,8 @@ pub fn emit_assembly_to_file(ast: tacky::Program) -> Result<String, Box<dyn Erro
             Instruction::Ret => {
                 writeln!(contents, "    ret")?;
             }
+            Instruction::Unary { operator, dst } => todo!(),
+            Instruction::AllocateStack(i) => todo!(),
         };
     }
     // we need to add `.section .note.GNU-stack,"",@progbits` to then end
@@ -99,7 +178,7 @@ mod tests {
 
     #[test]
     fn generate_instruction_from_return() {
-        let res = gen_instruction(vec![tacky::Instruction::Return {
+        let res = gen_instructions(vec![tacky::Instruction::Return {
             val: tacky::Val::Constant(2),
         }]);
         assert_eq!(
@@ -107,7 +186,7 @@ mod tests {
             vec![
                 Instruction::Mov {
                     src: Operand::Imm(2),
-                    dst: Operand::Register
+                    dst: Operand::Register(Reg::AX)
                 },
                 Instruction::Ret
             ]
