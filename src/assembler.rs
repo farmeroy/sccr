@@ -2,17 +2,19 @@ use std::{
     collections::HashMap,
     error::Error,
     fmt::{Display, Write},
+    ops::Not,
 };
 
-use crate::tacky;
+use crate::{assembler::Operand::Register, tacky};
 
 #[derive(Debug, PartialEq)]
 pub enum Operand {
     Imm(i64),
     Register(Reg),
-    Psuedo(Identifier),
+    Pseudo(Identifier),
     Stack(ByteOffset),
 }
+
 type ByteOffset = i32;
 
 #[derive(Debug, PartialEq)]
@@ -27,9 +29,9 @@ impl Display for Operand {
             Operand::Imm(v) => write!(f, "${}", v),
             Operand::Register(reg) => match reg {
                 Reg::AX => write!(f, "%eax"),
-                Reg::R10 => todo!(),
+                Reg::R10 => write!(f, "%r10d"),
             },
-            Operand::Psuedo(v) => write!(f, "{}", v),
+            Operand::Pseudo(v) => write!(f, "{}", v),
             Operand::Stack(v) => write!(f, "{}(%rbp)", v),
         }
     }
@@ -41,12 +43,21 @@ pub enum Operator {
     Neg,
 }
 
+impl Display for Operator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Operator::Not => write!(f, "notl"),
+            Operator::Neg => write!(f, "negl"),
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Instruction {
     Mov { src: Operand, dst: Operand },
     Ret,
     Unary { operator: Operator, dst: Operand },
-    AllocateStack(i64),
+    AllocateStack(i32),
 }
 
 pub type Identifier = String;
@@ -63,7 +74,7 @@ pub struct Program(Function);
 fn gen_operand(exp: tacky::Val) -> Operand {
     match exp {
         tacky::Val::Constant(v) => Operand::Imm(v),
-        tacky::Val::Var(v) => Operand::Psuedo(v),
+        tacky::Val::Var(v) => Operand::Pseudo(v),
     }
 }
 fn gen_instructions(instructions: Vec<tacky::Instruction>) -> Vec<Instruction> {
@@ -109,13 +120,13 @@ fn gen_program(ast_program: tacky::Program) -> Program {
     Program(gen_function(ast_program.function_definition))
 }
 
-fn gen_stack_from_psuedo(
+fn gen_stack_from_pseudo(
     op: Operand,
     stack: &mut HashMap<Identifier, ByteOffset>,
     next_offset: &mut ByteOffset,
 ) -> Operand {
     match op {
-        Operand::Psuedo(v) => {
+        Operand::Pseudo(v) => {
             let offset = *stack.entry(v).or_insert_with(|| {
                 *next_offset -= 4;
                 *next_offset
@@ -126,19 +137,21 @@ fn gen_stack_from_psuedo(
     }
 }
 
-fn replace_psuedo_registers(instructions: Vec<Instruction>) -> (Vec<Instruction>, ByteOffset) {
+fn replace_function_psuedo_registers(
+    instructions: Vec<Instruction>,
+) -> (Vec<Instruction>, ByteOffset) {
     let mut result = vec![];
     let mut stack: HashMap<Identifier, ByteOffset> = HashMap::new();
     let mut next_offset = 0;
     for instruction in instructions {
         match instruction {
             Instruction::Mov { src, dst } => result.push(Instruction::Mov {
-                src: gen_stack_from_psuedo(src, &mut stack, &mut next_offset),
-                dst: gen_stack_from_psuedo(dst, &mut stack, &mut next_offset),
+                src: gen_stack_from_pseudo(src, &mut stack, &mut next_offset),
+                dst: gen_stack_from_pseudo(dst, &mut stack, &mut next_offset),
             }),
             Instruction::Unary { operator, dst } => result.push(Instruction::Unary {
                 operator,
-                dst: gen_stack_from_psuedo(dst, &mut stack, &mut next_offset),
+                dst: gen_stack_from_pseudo(dst, &mut stack, &mut next_offset),
             }),
             _ => result.push(instruction),
         }
@@ -146,23 +159,70 @@ fn replace_psuedo_registers(instructions: Vec<Instruction>) -> (Vec<Instruction>
     (result, next_offset)
 }
 
+fn allocate_stack(program: Program) -> (Program, ByteOffset) {
+    let (instructions, offset) = replace_function_psuedo_registers(program.0.instructions);
+    let program = Program(Function {
+        name: program.0.name,
+        instructions,
+    });
+    (program, offset)
+}
+
+fn rewrite_movs(program: Program, offset: ByteOffset) -> Program {
+    let mut instructions = vec![Instruction::AllocateStack(-offset)];
+    for instruction in program.0.instructions {
+        match &instruction {
+            Instruction::Mov { src, dst } => match (src, dst) {
+                (Operand::Stack(s), Operand::Stack(d)) => {
+                    instructions.push(Instruction::Mov {
+                        src: Operand::Stack(*s),
+                        dst: Register(Reg::R10),
+                    });
+                    instructions.push(Instruction::Mov {
+                        src: Register(Reg::R10),
+                        dst: Operand::Stack(*d),
+                    });
+                }
+                _ => {
+                    instructions.push(instruction);
+                }
+            },
+            _ => instructions.push(instruction),
+        }
+    }
+    let program = Program(Function {
+        name: program.0.name,
+        instructions,
+    });
+    program
+}
+
 pub fn emit_assembly_to_file(tacky: tacky::Program) -> Result<String, Box<dyn Error>> {
     let program = gen_program(tacky);
     let mut contents = String::new();
-    let function_definition = program.0;
-    let name = function_definition.name;
-    let (instructions, _stack_size) = replace_psuedo_registers(function_definition.instructions);
-    println!("{:#?}", &instructions);
+    println!("{:#?}", program);
+    let (program, stack_size) = allocate_stack(program);
+    let program = rewrite_movs(program, stack_size);
+    println!("{:#?}", &program);
+
+    let name = program.0.name;
+    let instructions = program.0.instructions;
     writeln!(contents, "    .globl  {}", name)?;
     writeln!(contents, "{}:", name)?;
+    writeln!(contents, "    pushq    %rbp")?;
+    writeln!(contents, "    movq     %rsp, %rbp")?;
     for instruction in &instructions {
         match instruction {
             Instruction::Mov { src: s, dst: d } => writeln!(contents, "    movl  {},  {}", s, d)?,
             Instruction::Ret => {
+                writeln!(contents, "movq     %rbp, %rsp")?;
+                writeln!(contents, "popq     %rbp")?;
                 writeln!(contents, "    ret")?;
             }
-            Instruction::Unary { operator, dst } => todo!(),
-            Instruction::AllocateStack(i) => todo!(),
+            Instruction::Unary { operator, dst } => {
+                writeln!(contents, "    {}    {}", operator, dst)?
+            }
+            Instruction::AllocateStack(i) => writeln!(contents, "    subq    ${}, %rsp", i)?,
         };
     }
     // we need to add `.section .note.GNU-stack,"",@progbits` to then end

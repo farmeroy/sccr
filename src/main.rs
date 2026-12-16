@@ -66,6 +66,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let assembly_ast = assembler::emit_assembly_to_file(tacky_program);
+
+    if args.contains(&"--codegen".to_string()) {
+        println!("{:#?}", assembly_ast);
+        return Ok(());
+    }
     let ams_path = path.with_extension("s");
     let exe_path = path.with_extension("");
     let mut out = match File::create(&ams_path) {
@@ -92,4 +97,5 @@ fn main() -> Result<(), Box<dyn Error>> {
             exit(1)
         }
     }
+    // Ok(())
 }
