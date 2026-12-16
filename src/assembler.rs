@@ -171,23 +171,21 @@ fn allocate_stack(program: Program) -> (Program, ByteOffset) {
 fn rewrite_movs(program: Program, offset: ByteOffset) -> Program {
     let mut instructions = vec![Instruction::AllocateStack(-offset)];
     for instruction in program.0.instructions {
-        match &instruction {
-            Instruction::Mov { src, dst } => match (src, dst) {
-                (Operand::Stack(s), Operand::Stack(d)) => {
-                    instructions.push(Instruction::Mov {
-                        src: Operand::Stack(*s),
-                        dst: Register(Reg::R10),
-                    });
-                    instructions.push(Instruction::Mov {
-                        src: Register(Reg::R10),
-                        dst: Operand::Stack(*d),
-                    });
-                }
-                _ => {
-                    instructions.push(instruction);
-                }
-            },
-            _ => instructions.push(instruction),
+        match instruction {
+            Instruction::Mov {
+                src: Operand::Stack(s),
+                dst: Operand::Stack(d),
+            } => {
+                instructions.push(Instruction::Mov {
+                    src: Operand::Stack(s),
+                    dst: Register(Reg::R10),
+                });
+                instructions.push(Instruction::Mov {
+                    src: Register(Reg::R10),
+                    dst: Operand::Stack(d),
+                });
+            }
+            other => instructions.push(other),
         }
     }
     let program = Program(Function {
@@ -225,7 +223,7 @@ pub fn emit_assembly_to_file(tacky: tacky::Program) -> Result<String, Box<dyn Er
             Instruction::AllocateStack(i) => writeln!(contents, "    subq    ${}, %rsp", i)?,
         };
     }
-    // we need to add `.section .note.GNU-stack,"",@progbits` to then end
+    // for linux
     writeln!(contents, r#"    .section .note.GNU-stack,"",@progbits"#)?;
 
     Ok(contents)
