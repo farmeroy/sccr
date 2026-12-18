@@ -10,6 +10,8 @@ use std::{
     process::{exit, Command},
 };
 
+use crate::assembler::emit;
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
@@ -65,33 +67,26 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    let assembly_ast = assembler::emit_assembly_to_file(tacky_program)?;
+    let assembly_ast = assembler::codegen(tacky_program);
 
     if args.contains(&"--codegen".to_string()) {
         println!("{:#?}", assembly_ast);
         return Ok(());
     }
-    let ams_path = path.with_extension("s");
+    let text = emit(assembly_ast)?;
+    let asm_path = path.with_extension("s");
     let exe_path = path.with_extension("");
-    let mut out = match File::create(&ams_path) {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("Error creating file {:?}", ams_path);
-            eprintln!("{:?}", e);
-            exit(1)
-        }
-    };
-    out.write(&assembly_ast.into_bytes())?;
+    std::fs::write(&asm_path, text)?;
 
     Command::new("gcc")
-        .arg(&ams_path)
+        .arg(&asm_path)
         .arg("-o")
         .arg(exe_path)
         .status()?;
-    match std::fs::remove_file(&ams_path) {
+    match std::fs::remove_file(&asm_path) {
         Ok(_) => Ok(()),
         Err(e) => {
-            eprintln!("Error removing file: {:?}", ams_path);
+            eprintln!("Error removing file: {:?}", asm_path);
             eprintln!("{:?}", e);
             exit(1)
         }

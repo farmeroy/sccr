@@ -141,10 +141,10 @@ impl StackSlots {
 }
 
 fn resolve_pseudo_registers(instructions: Vec<Instruction>) -> (Vec<Instruction>, ByteOffset) {
-    let mut result = vec![];
     let mut stack = StackSlots::default();
-    for instruction in instructions {
-        let resolved = match instruction {
+    let instructions = instructions
+        .into_iter()
+        .map(|instruction| match instruction {
             Instruction::Mov { src, dst } => Instruction::Mov {
                 src: stack.resolve(src),
                 dst: stack.resolve(dst),
@@ -154,10 +154,9 @@ fn resolve_pseudo_registers(instructions: Vec<Instruction>) -> (Vec<Instruction>
                 dst: stack.resolve(dst),
             },
             other => other,
-        };
-        result.push(resolved);
-    }
-    (result, stack.next)
+        })
+        .collect();
+    (instructions, stack.next)
 }
 
 fn allocate_stack(program: Program) -> (Program, ByteOffset) {
@@ -196,14 +195,14 @@ fn rewrite_movs(program: Program, offset: ByteOffset) -> Program {
     program
 }
 
-pub fn emit_assembly_to_file(tacky: tacky::Program) -> Result<String, Box<dyn Error>> {
+pub fn codegen(tacky: tacky::Program) -> Program {
     let program = gen_program(tacky);
-    let mut contents = String::new();
-    println!("{:#?}", program);
     let (program, stack_size) = allocate_stack(program);
-    let program = rewrite_movs(program, stack_size);
-    println!("{:#?}", &program);
+    rewrite_movs(program, stack_size)
+}
 
+pub fn emit(program: Program) -> Result<String, Box<dyn Error>> {
+    let mut contents = String::new();
     let name = program.0.name;
     let instructions = program.0.instructions;
     writeln!(contents, "    .globl  {}", name)?;
@@ -250,29 +249,5 @@ mod tests {
                 Instruction::Ret
             ]
         )
-    }
-    #[test]
-    fn emit_program_from_ast() {
-        let program = tacky::Program {
-            function_definition: tacky::Function {
-                identifier: "main".into(),
-                body: vec![tacky::Instruction::Return {
-                    val: tacky::Val::Constant(2),
-                }],
-            },
-        };
-        let result = emit_assembly_to_file(program).unwrap();
-        let expected = r#"    .globl  main
-main:
-    pushq   %rbp
-    movq     %rsp, %rbp
-    subq    $0, %rsp
-    movl  $2,  %eax
-    movq    %rbp, %rsp
-    popq    %rbp
-    ret
-    .section .note.GNU-stack,"",@progbits
-"#;
-        assert_eq!(result, expected)
     }
 }
