@@ -65,7 +65,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    let assembly_ast = assembler::emit_assembly_to_file(tacky_program);
+    let assembly_ast = assembler::emit_assembly_to_file(tacky_program)?;
 
     if args.contains(&"--codegen".to_string()) {
         println!("{:#?}", assembly_ast);
@@ -81,8 +81,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             exit(1)
         }
     };
-    out.write(&assembly_ast.unwrap().into_bytes())
-        .expect("Could not write to out path");
+    out.write(&assembly_ast.into_bytes())?;
 
     Command::new("gcc")
         .arg(&ams_path)
@@ -97,5 +96,4 @@ fn main() -> Result<(), Box<dyn Error>> {
             exit(1)
         }
     }
-    // Ok(())
 }

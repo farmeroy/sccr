@@ -2,7 +2,6 @@ use std::{
     collections::HashMap,
     error::Error,
     fmt::{Display, Write},
-    ops::Not,
 };
 
 use crate::{assembler::Operand::Register, tacky};
@@ -137,7 +136,7 @@ fn gen_stack_from_pseudo(
     }
 }
 
-fn replace_function_psuedo_registers(
+fn replace_function_pseudo_registers(
     instructions: Vec<Instruction>,
 ) -> (Vec<Instruction>, ByteOffset) {
     let mut result = vec![];
@@ -160,7 +159,7 @@ fn replace_function_psuedo_registers(
 }
 
 fn allocate_stack(program: Program) -> (Program, ByteOffset) {
-    let (instructions, offset) = replace_function_psuedo_registers(program.0.instructions);
+    let (instructions, offset) = replace_function_pseudo_registers(program.0.instructions);
     let program = Program(Function {
         name: program.0.name,
         instructions,
@@ -263,7 +262,12 @@ mod tests {
         let result = emit_assembly_to_file(program).unwrap();
         let expected = r#"    .globl  main
 main:
+    pushq   %rbp
+    movq     %rsp, %rbp
+    subq    $0, %rsp
     movl  $2,  %eax
+    movq    %rbp, %rsp
+    popq    %rbp
     ret
     .section .note.GNU-stack,"",@progbits
 "#;
