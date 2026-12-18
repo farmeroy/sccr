@@ -58,6 +58,16 @@ pub enum Instruction {
     Unary { operator: Operator, dst: Operand },
     AllocateStack(i32),
 }
+impl Display for Instruction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Instruction::Ret => write!(f, "movq\t%rbp, %rsp\n\tpopq\t%rbp\n\tret"),
+            Instruction::Mov { src, dst } => write!(f, "movl\t{}, {}", src, dst),
+            Instruction::Unary { operator, dst } => write!(f, "{}\t{}", operator, dst),
+            Instruction::AllocateStack(i) => write!(f, "subq\t${}, %rsp", i),
+        }
+    }
+}
 
 pub type Identifier = String;
 
@@ -205,23 +215,12 @@ pub fn emit(program: Program) -> Result<String, Box<dyn Error>> {
     let mut contents = String::new();
     let name = program.0.name;
     let instructions = program.0.instructions;
-    writeln!(contents, "    .globl  {}", name)?;
+    writeln!(contents, "\t.globl  {}", name)?;
     writeln!(contents, "{}:", name)?;
-    writeln!(contents, "    pushq    %rbp")?;
-    writeln!(contents, "    movq     %rsp, %rbp")?;
+    writeln!(contents, "\tpushq\t%rbp")?;
+    writeln!(contents, "\tmovq\t%rsp, %rbp")?;
     for instruction in &instructions {
-        match instruction {
-            Instruction::Mov { src: s, dst: d } => writeln!(contents, "    movl  {},  {}", s, d)?,
-            Instruction::Ret => {
-                writeln!(contents, "movq     %rbp, %rsp")?;
-                writeln!(contents, "popq     %rbp")?;
-                writeln!(contents, "    ret")?;
-            }
-            Instruction::Unary { operator, dst } => {
-                writeln!(contents, "    {}    {}", operator, dst)?
-            }
-            Instruction::AllocateStack(i) => writeln!(contents, "    subq    ${}, %rsp", i)?,
-        };
+        writeln!(contents, "\t{instruction}")?;
     }
     // for linux
     writeln!(contents, r#"    .section .note.GNU-stack,"",@progbits"#)?;

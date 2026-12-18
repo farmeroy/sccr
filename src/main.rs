@@ -74,6 +74,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     let text = emit(assembly_ast)?;
+    if args.contains(&"--emit".to_string()) {
+        println!("{}", text);
+        return Ok(());
+    }
     let asm_path = path.with_extension("s");
     let exe_path = path.with_extension("");
     std::fs::write(&asm_path, text)?;
