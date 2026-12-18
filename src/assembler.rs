@@ -119,47 +119,49 @@ fn gen_program(ast_program: tacky::Program) -> Program {
     Program(gen_function(ast_program.function_definition))
 }
 
-fn gen_stack_from_pseudo(
-    op: Operand,
-    stack: &mut HashMap<Identifier, ByteOffset>,
-    next_offset: &mut ByteOffset,
-) -> Operand {
-    match op {
-        Operand::Pseudo(v) => {
-            let offset = *stack.entry(v).or_insert_with(|| {
-                *next_offset -= 4;
-                *next_offset
-            });
-            Operand::Stack(offset)
+#[derive(Default)]
+struct StackSlots {
+    offsets: HashMap<Identifier, ByteOffset>,
+    next: ByteOffset,
+}
+
+impl StackSlots {
+    fn resolve(&mut self, op: Operand) -> Operand {
+        match op {
+            Operand::Pseudo(v) => {
+                let offset = *self.offsets.entry(v).or_insert_with(|| {
+                    self.next -= 4;
+                    self.next
+                });
+                Operand::Stack(offset)
+            }
+            other => other,
         }
-        _ => op,
     }
 }
 
-fn replace_function_pseudo_registers(
-    instructions: Vec<Instruction>,
-) -> (Vec<Instruction>, ByteOffset) {
+fn resolve_pseudo_registers(instructions: Vec<Instruction>) -> (Vec<Instruction>, ByteOffset) {
     let mut result = vec![];
-    let mut stack: HashMap<Identifier, ByteOffset> = HashMap::new();
-    let mut next_offset = 0;
+    let mut stack = StackSlots::default();
     for instruction in instructions {
-        match instruction {
-            Instruction::Mov { src, dst } => result.push(Instruction::Mov {
-                src: gen_stack_from_pseudo(src, &mut stack, &mut next_offset),
-                dst: gen_stack_from_pseudo(dst, &mut stack, &mut next_offset),
-            }),
-            Instruction::Unary { operator, dst } => result.push(Instruction::Unary {
+        let resolved = match instruction {
+            Instruction::Mov { src, dst } => Instruction::Mov {
+                src: stack.resolve(src),
+                dst: stack.resolve(dst),
+            },
+            Instruction::Unary { operator, dst } => Instruction::Unary {
                 operator,
-                dst: gen_stack_from_pseudo(dst, &mut stack, &mut next_offset),
-            }),
-            _ => result.push(instruction),
-        }
+                dst: stack.resolve(dst),
+            },
+            other => other,
+        };
+        result.push(resolved);
     }
-    (result, next_offset)
+    (result, stack.next)
 }
 
 fn allocate_stack(program: Program) -> (Program, ByteOffset) {
-    let (instructions, offset) = replace_function_pseudo_registers(program.0.instructions);
+    let (instructions, offset) = resolve_pseudo_registers(program.0.instructions);
     let program = Program(Function {
         name: program.0.name,
         instructions,
