@@ -16,6 +16,7 @@ pub enum Token {
     ReturnKeyword,
     Semicolon,
     Unary(UnaryOperator),
+    Binary(BinaryOperator),
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -23,6 +24,13 @@ pub enum UnaryOperator {
     BitwiseComplimentOperator,
     NegationOperator,
     DecrementOperator,
+}
+#[derive(Debug, PartialEq, Clone)]
+pub enum BinaryOperator {
+    Addition,
+    Multiplication,
+    Division,
+    Remainder,
 }
 
 type MakeToken = fn(&str) -> Result<Token, LexError>;
@@ -55,6 +63,18 @@ static RULES: LazyLock<Vec<(Regex, MakeToken)>> = LazyLock::new(|| {
         }),
         (Regex::new(r"^--").unwrap(), |_| {
             Ok(Token::Unary(UnaryOperator::DecrementOperator))
+        }),
+        (Regex::new(r"^\+").unwrap(), |_| {
+            Ok(Token::Binary(BinaryOperator::Addition))
+        }),
+        (Regex::new(r"^\*").unwrap(), |_| {
+            Ok(Token::Binary(BinaryOperator::Multiplication))
+        }),
+        (Regex::new(r"^/").unwrap(), |_| {
+            Ok(Token::Binary(BinaryOperator::Division))
+        }),
+        (Regex::new(r"^%").unwrap(), |_| {
+            Ok(Token::Binary(BinaryOperator::Remainder))
         }),
     ]
 });
@@ -97,8 +117,6 @@ pub fn lex(input: &str) -> Result<Vec<Token>, LexError> {
 #[cfg(test)]
 mod tests {
     use std::vec;
-
-    use crate::lexer::UnaryOperator::BitwiseComplimentOperator;
 
     use super::*;
 
@@ -218,6 +236,34 @@ mod tests {
                 Token::Unary(UnaryOperator::DecrementOperator),
                 Token::Unary(UnaryOperator::NegationOperator),
             ]
+        )
+    }
+    #[test]
+    fn lexes_binary_op_addition() {
+        assert_eq!(
+            lex("+").unwrap(),
+            vec![Token::Binary(BinaryOperator::Addition)]
+        )
+    }
+    #[test]
+    fn lexes_binary_op_multiplication() {
+        assert_eq!(
+            lex("*").unwrap(),
+            vec![Token::Binary(BinaryOperator::Multiplication)]
+        )
+    }
+    #[test]
+    fn lexes_binary_op_division() {
+        assert_eq!(
+            lex("/").unwrap(),
+            vec![Token::Binary(BinaryOperator::Division)]
+        )
+    }
+    #[test]
+    fn lexes_binary_op_remainder() {
+        assert_eq!(
+            lex("%").unwrap(),
+            vec![Token::Binary(BinaryOperator::Remainder)]
         )
     }
 }
