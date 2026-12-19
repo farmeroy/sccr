@@ -1,4 +1,4 @@
-use crate::lexer::{self, Token};
+use crate::lexer::Token;
 use std::{collections::VecDeque, error::Error, fmt::Display};
 
 // Recursive descent parser
@@ -142,7 +142,9 @@ impl Parser {
                 self.take_token()?;
                 Ok(Expression::Constant(v.to_owned()))
             }
-            Token::Unary(_) => {
+            Token::BitwiseComplimentOperator
+            | Token::NegationOperator
+            | Token::DecrementOperator => {
                 let operator = self.parse_unop()?;
                 let inner_exp = self.parse_factor()?;
                 Ok(Expression::Unary(operator, Box::new(inner_exp)))
@@ -164,11 +166,7 @@ impl Parser {
     /// <exp> ::= <factor> | <exp> <binop> <exp>
     fn parse_exp(&mut self) -> Result<Expression, ParserError> {
         let mut left = self.parse_factor()?;
-        while let Some(
-            Token::Binary(lexer::BinaryOperator::Addition)
-            | Token::Unary(lexer::UnaryOperator::NegationOperator),
-        ) = self.peek()
-        {
+        while let Some(Token::Plus | Token::NegationOperator) = self.peek() {
             let op = self.parse_binop()?;
             let right = self.parse_factor()?;
             left = Expression::Binary {
@@ -182,9 +180,9 @@ impl Parser {
     fn parse_binop(&mut self) -> Result<BinaryOperator, ParserError> {
         let token = self.take_token()?;
         match token {
-            Token::Binary(lexer::BinaryOperator::Addition) => Ok(BinaryOperator::Add),
+            Token::Plus => Ok(BinaryOperator::Add),
             // We only have one name for the "-" token
-            Token::Unary(lexer::UnaryOperator::NegationOperator) => Ok(BinaryOperator::Subtract),
+            Token::NegationOperator => Ok(BinaryOperator::Subtract),
             other => Err(ParserError::UnexpectedToken {
                 expected: "implemented token".to_owned(),
                 found: other,
@@ -194,11 +192,9 @@ impl Parser {
     fn parse_unop(&mut self) -> Result<UnaryOperator, ParserError> {
         let token = self.take_token()?;
         match token {
-            Token::Unary(lexer::UnaryOperator::BitwiseComplimentOperator) => {
-                Ok(UnaryOperator::Complement)
-            }
-            Token::Unary(lexer::UnaryOperator::NegationOperator) => Ok(UnaryOperator::Negate),
-            Token::Unary(lexer::UnaryOperator::DecrementOperator) => Ok(UnaryOperator::Decrement),
+            Token::BitwiseComplimentOperator => Ok(UnaryOperator::Complement),
+            Token::NegationOperator => Ok(UnaryOperator::Negate),
+            Token::DecrementOperator => Ok(UnaryOperator::Decrement),
             found => Err(ParserError::UnexpectedToken {
                 expected: "Unary".to_owned(),
                 found,
@@ -264,12 +260,9 @@ mod tests {
     }
     #[test]
     fn parses_unary_expression() {
-        let result = Parser::new(vec![
-            Token::Unary(lexer::UnaryOperator::NegationOperator),
-            Token::Constant(2),
-        ])
-        .parse_factor()
-        .unwrap();
+        let result = Parser::new(vec![Token::NegationOperator, Token::Constant(2)])
+            .parse_factor()
+            .unwrap();
         assert_eq!(
             result,
             Expression::Unary(UnaryOperator::Negate, Box::new(Expression::Constant(2)))
@@ -279,7 +272,7 @@ mod tests {
     fn parses_expression_inside_parenths() {
         let result = Parser::new(vec![
             Token::OpenParenthesis,
-            Token::Unary(lexer::UnaryOperator::NegationOperator),
+            Token::NegationOperator,
             Token::OpenParenthesis,
             Token::Constant(2),
             Token::CloseParenthesis,
@@ -332,13 +325,9 @@ mod tests {
     }
     #[test]
     fn parses_binary_op_addition() {
-        let result = Parser::new(vec![
-            Token::Constant(2),
-            Token::Binary(lexer::BinaryOperator::Addition),
-            Token::Constant(2),
-        ])
-        .parse_exp()
-        .unwrap();
+        let result = Parser::new(vec![Token::Constant(2), Token::Plus, Token::Constant(2)])
+            .parse_exp()
+            .unwrap();
         assert_eq!(
             result,
             Expression::Binary {
