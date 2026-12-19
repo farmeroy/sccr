@@ -30,6 +30,21 @@ pub enum UnaryOperator {
     Decrement,
 }
 
+impl TryFrom<Token> for UnaryOperator {
+    type Error = ParserError;
+    fn try_from(token: Token) -> Result<Self, Self::Error> {
+        match token {
+            Token::BitwiseComplimentOperator => Ok(UnaryOperator::Complement),
+            Token::NegationOperator => Ok(UnaryOperator::Negate),
+            Token::DecrementOperator => Ok(UnaryOperator::Decrement),
+            found => Err(ParserError::UnexpectedToken {
+                expected: "Unary".to_owned(),
+                found,
+            }),
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum BinaryOperator {
     Add,
@@ -37,6 +52,24 @@ pub enum BinaryOperator {
     Multiply,
     Divide,
     Remainder,
+}
+
+impl TryFrom<Token> for BinaryOperator {
+    type Error = ParserError;
+    fn try_from(value: Token) -> Result<Self, Self::Error> {
+        match value {
+            Token::Plus => Ok(BinaryOperator::Add),
+            // We only have one name for the "-" token
+            Token::NegationOperator => Ok(BinaryOperator::Subtract),
+            Token::Star => Ok(BinaryOperator::Multiply),
+            Token::Division => Ok(BinaryOperator::Divide),
+            Token::Remainder => Ok(BinaryOperator::Remainder),
+            other => Err(ParserError::UnexpectedToken {
+                expected: "BinaryOperator".into(),
+                found: other,
+            }),
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -133,24 +166,17 @@ impl Parser {
     /// this separates the cases where a simple expression can be parsed using recursive descent
     /// binary operators require precedence climbing
     fn parse_factor(&mut self) -> Result<Expression, ParserError> {
-        let next_token = self
-            .peek()
-            .cloned()
-            .ok_or(ParserError::UnexpectedEndOfInput)?;
-        match next_token {
-            Token::Constant(v) => {
-                self.take_token()?;
-                Ok(Expression::Constant(v.to_owned()))
-            }
+        let token = self.take_token()?;
+        match token {
+            Token::Constant(v) => Ok(Expression::Constant(v)),
             Token::BitwiseComplimentOperator
             | Token::NegationOperator
             | Token::DecrementOperator => {
-                let operator = self.parse_unop()?;
+                let operator = UnaryOperator::try_from(token)?;
                 let inner_exp = self.parse_factor()?;
                 Ok(Expression::Unary(operator, Box::new(inner_exp)))
             }
             Token::OpenParenthesis => {
-                self.take_token()?;
                 let inner_exp = self.parse_exp()?;
                 self.expect(Token::CloseParenthesis)?;
                 Ok(inner_exp)
@@ -167,7 +193,7 @@ impl Parser {
     fn parse_exp(&mut self) -> Result<Expression, ParserError> {
         let mut left = self.parse_factor()?;
         while let Some(Token::Plus | Token::NegationOperator) = self.peek() {
-            let op = self.parse_binop()?;
+            let op = BinaryOperator::try_from(self.take_token()?)?;
             let right = self.parse_factor()?;
             left = Expression::Binary {
                 op,
@@ -176,30 +202,6 @@ impl Parser {
             };
         }
         Ok(left)
-    }
-    fn parse_binop(&mut self) -> Result<BinaryOperator, ParserError> {
-        let token = self.take_token()?;
-        match token {
-            Token::Plus => Ok(BinaryOperator::Add),
-            // We only have one name for the "-" token
-            Token::NegationOperator => Ok(BinaryOperator::Subtract),
-            other => Err(ParserError::UnexpectedToken {
-                expected: "implemented token".to_owned(),
-                found: other,
-            }),
-        }
-    }
-    fn parse_unop(&mut self) -> Result<UnaryOperator, ParserError> {
-        let token = self.take_token()?;
-        match token {
-            Token::BitwiseComplimentOperator => Ok(UnaryOperator::Complement),
-            Token::NegationOperator => Ok(UnaryOperator::Negate),
-            Token::DecrementOperator => Ok(UnaryOperator::Decrement),
-            found => Err(ParserError::UnexpectedToken {
-                expected: "Unary".to_owned(),
-                found,
-            }),
-        }
     }
     fn parse_function(&mut self) -> Result<Function, ParserError> {
         self.expect(Token::IntKeyword)?;
