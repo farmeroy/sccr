@@ -1,12 +1,26 @@
 use crate::lexer::{self, Token};
 use std::{collections::VecDeque, error::Error, fmt::Display};
 
+// Recursive descent parser
+// recursive descent parsers use a a different function
+// to parse each symbol.
+//
 type Identifier = String;
 
+/// An expression gets parsed either a 'factor'
+/// or pair of expressions joined by a BinaryOperator
+/// <factor> | <exp> <binop> <exp>
+/// the concept of factor and exp exist in the parser
+/// rather than in the AST
 #[derive(Debug, PartialEq)]
 pub enum Expression {
     Constant(i64),
     Unary(UnaryOperator, Box<Expression>),
+    Binary {
+        op: BinaryOperator,
+        left: Box<Expression>,
+        right: Box<Expression>,
+    },
 }
 
 #[derive(Debug, PartialEq)]
@@ -14,6 +28,15 @@ pub enum UnaryOperator {
     Complement,
     Negate,
     Decrement,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum BinaryOperator {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
 }
 
 #[derive(Debug, PartialEq)]
@@ -100,11 +123,16 @@ impl Parser {
     }
     fn parse_statement(&mut self) -> Result<Statement, ParserError> {
         self.expect(Token::ReturnKeyword)?;
-        let return_val = self.parse_expression()?;
+        let return_val = self.parse_factor()?;
         self.expect(Token::Semicolon)?;
         Ok(Statement::Return(return_val))
     }
-    fn parse_expression(&mut self) -> Result<Expression, ParserError> {
+
+    /// according to the grammar:
+    /// <factor> ::= <int> | <unop> <factor> | "("<exp>")"
+    /// this separates the cases where a simple expression can be parsed using recursive descent
+    /// binary operators require precedence climbing
+    fn parse_factor(&mut self) -> Result<Expression, ParserError> {
         let next_token = self
             .peek()
             .cloned()
@@ -116,18 +144,50 @@ impl Parser {
             }
             Token::Unary(_) => {
                 let operator = self.parse_unop()?;
-                let inner_exp = self.parse_expression()?;
+                let inner_exp = self.parse_factor()?;
                 Ok(Expression::Unary(operator, Box::new(inner_exp)))
             }
             Token::OpenParenthesis => {
                 self.take_token()?;
-                let inner_exp = self.parse_expression()?;
+                let inner_exp = self.parse_exp()?;
                 self.expect(Token::CloseParenthesis)?;
                 Ok(inner_exp)
             }
-            _ => Err(ParserError::UnexpectedToken {
+            other => Err(ParserError::UnexpectedToken {
                 expected: "Expression".to_owned(),
-                found: next_token,
+                found: other,
+            }),
+        }
+    }
+
+    /// use precedence climbing to parse binary operators
+    /// <exp> ::= <factor> | <exp> <binop> <exp>
+    fn parse_exp(&mut self) -> Result<Expression, ParserError> {
+        let mut left = self.parse_factor()?;
+        while let Some(
+            Token::Binary(lexer::BinaryOperator::Addition)
+            | Token::Unary(lexer::UnaryOperator::NegationOperator),
+        ) = self.peek()
+        {
+            let op = self.parse_binop()?;
+            let right = self.parse_factor()?;
+            left = Expression::Binary {
+                op,
+                left: Box::new(left),
+                right: Box::new(right),
+            };
+        }
+        Ok(left)
+    }
+    fn parse_binop(&mut self) -> Result<BinaryOperator, ParserError> {
+        let token = self.take_token()?;
+        match token {
+            Token::Binary(lexer::BinaryOperator::Addition) => Ok(BinaryOperator::Add),
+            // We only have one name for the "-" token
+            Token::Unary(lexer::UnaryOperator::NegationOperator) => Ok(BinaryOperator::Subtract),
+            other => Err(ParserError::UnexpectedToken {
+                expected: "implemented token".to_owned(),
+                found: other,
             }),
         }
     }
@@ -198,7 +258,7 @@ mod tests {
     #[test]
     fn parser_parse_expression_constant() {
         let result = Parser::new(vec![Token::Constant(2)])
-            .parse_expression()
+            .parse_factor()
             .unwrap();
         assert_eq!(result, Expression::Constant(2))
     }
@@ -208,7 +268,7 @@ mod tests {
             Token::Unary(lexer::UnaryOperator::NegationOperator),
             Token::Constant(2),
         ])
-        .parse_expression()
+        .parse_factor()
         .unwrap();
         assert_eq!(
             result,
@@ -225,7 +285,7 @@ mod tests {
             Token::CloseParenthesis,
             Token::CloseParenthesis,
         ])
-        .parse_expression()
+        .parse_factor()
         .unwrap();
         assert_eq!(
             result,
@@ -243,9 +303,20 @@ mod tests {
             Token::CloseParenthesis,
             Token::CloseParenthesis,
         ])
-        .parse_expression()
+        .parse_factor()
         .unwrap();
         assert_eq!(result, Expression::Constant(2))
+    }
+    #[test]
+    fn parses_expression_only_parenths() {
+        let result = Parser::new(vec![
+            Token::OpenParenthesis,
+            Token::OpenParenthesis,
+            Token::CloseParenthesis,
+            Token::CloseParenthesis,
+        ])
+        .parse_factor();
+        assert!(result.is_err());
     }
     #[test]
     fn malformed_expression_errors() {
@@ -256,7 +327,25 @@ mod tests {
             Token::Constant(2),
             Token::CloseParenthesis,
         ])
-        .parse_expression();
+        .parse_factor();
         assert!(result.is_err())
+    }
+    #[test]
+    fn parses_binary_op_addition() {
+        let result = Parser::new(vec![
+            Token::Constant(2),
+            Token::Binary(lexer::BinaryOperator::Addition),
+            Token::Constant(2),
+        ])
+        .parse_exp()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::Binary {
+                op: BinaryOperator::Add,
+                left: Box::new(Expression::Constant(2)),
+                right: Box::new(Expression::Constant(2))
+            }
+        )
     }
 }

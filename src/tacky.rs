@@ -84,6 +84,7 @@ impl TackyGenerator {
                 });
                 dst
             }
+            parser::Expression::Binary { op, left, right } => todo!(),
         }
     }
     pub fn emit_program(&mut self, p: parser::Program) -> Program {
