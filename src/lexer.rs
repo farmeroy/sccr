@@ -15,13 +15,13 @@ pub enum Token {
     CloseBrace,
     ReturnKeyword,
     Semicolon,
-    BitwiseComplimentOperator,
-    NegationOperator,
-    DecrementOperator,
+    Tilde,
+    Hyphen,
+    DoubleHyphen,
     Plus,
     Star,
-    Division,
-    Remainder,
+    Slash,
+    Percent,
 }
 
 type MakeToken = fn(&str) -> Result<Token, LexError>;
@@ -46,17 +46,13 @@ static RULES: LazyLock<Vec<(Regex, MakeToken)>> = LazyLock::new(|| {
         (Regex::new(r"^\{").unwrap(), |_| Ok(Token::OpenBrace)),
         (Regex::new(r"^\}").unwrap(), |_| Ok(Token::CloseBrace)),
         (Regex::new(r"^\;").unwrap(), |_| Ok(Token::Semicolon)),
-        (Regex::new(r"^~").unwrap(), |_| {
-            Ok(Token::BitwiseComplimentOperator)
-        }),
-        (Regex::new(r"^-").unwrap(), |_| Ok(Token::NegationOperator)),
-        (Regex::new(r"^--").unwrap(), |_| {
-            Ok(Token::DecrementOperator)
-        }),
+        (Regex::new(r"^~").unwrap(), |_| Ok(Token::Tilde)),
+        (Regex::new(r"^-").unwrap(), |_| Ok(Token::Hyphen)),
+        (Regex::new(r"^--").unwrap(), |_| Ok(Token::DoubleHyphen)),
         (Regex::new(r"^\+").unwrap(), |_| Ok(Token::Plus)),
         (Regex::new(r"^\*").unwrap(), |_| Ok(Token::Star)),
-        (Regex::new(r"^/").unwrap(), |_| Ok(Token::Division)),
-        (Regex::new(r"^%").unwrap(), |_| Ok(Token::Remainder)),
+        (Regex::new(r"^/").unwrap(), |_| Ok(Token::Slash)),
+        (Regex::new(r"^%").unwrap(), |_| Ok(Token::Percent)),
     ]
 });
 
@@ -159,56 +155,40 @@ mod tests {
     #[test]
     fn lexes_a_bitwise_compliment_operator() {
         let result = lex("~").unwrap();
-        assert_eq!(result, vec![Token::BitwiseComplimentOperator]);
-        assert!(result.contains(&Token::BitwiseComplimentOperator));
+        assert_eq!(result, vec![Token::Tilde]);
+        assert!(result.contains(&Token::Tilde));
         let result = lex("~5").unwrap();
-        assert!(result.contains(&Token::BitwiseComplimentOperator));
+        assert!(result.contains(&Token::Tilde));
         let result = lex("~~").unwrap();
-        assert_eq!(
-            result,
-            vec![
-                Token::BitwiseComplimentOperator,
-                Token::BitwiseComplimentOperator
-            ]
-        )
+        assert_eq!(result, vec![Token::Tilde, Token::Tilde])
     }
     #[test]
     fn lexes_a_negation_operator() {
         let result = lex("-5").unwrap();
-        assert!(result.contains(&Token::NegationOperator));
+        assert!(result.contains(&Token::Hyphen));
         let result = lex("--5").unwrap();
-        assert!(!result.contains(&Token::NegationOperator));
+        assert!(!result.contains(&Token::Hyphen));
     }
     #[test]
     fn lexes_a_decrement_operator() {
         let result = lex("--").unwrap();
-        assert_eq!(result, vec![Token::DecrementOperator]);
+        assert_eq!(result, vec![Token::DoubleHyphen]);
     }
     #[test]
     fn lexes_adjacent_decrement_operators() {
         let result = lex("----").unwrap();
-        assert_eq!(
-            result,
-            vec![Token::DecrementOperator, Token::DecrementOperator]
-        );
+        assert_eq!(result, vec![Token::DoubleHyphen, Token::DoubleHyphen]);
     }
     #[test]
     fn lexes_separated_decrement_operators() {
         let result = lex("--5--").unwrap();
-        let split_operators = vec![
-            Token::DecrementOperator,
-            Token::Constant(5),
-            Token::DecrementOperator,
-        ];
+        let split_operators = vec![Token::DoubleHyphen, Token::Constant(5), Token::DoubleHyphen];
         assert_eq!(result, split_operators);
     }
     #[test]
     fn lexes_a_decrement_with_negation_operator() {
         let result = lex("---").unwrap();
-        assert_eq!(
-            result,
-            vec![Token::DecrementOperator, Token::NegationOperator,]
-        )
+        assert_eq!(result, vec![Token::DoubleHyphen, Token::Hyphen,])
     }
     #[test]
     fn lexes_binary_op_addition() {
@@ -220,10 +200,10 @@ mod tests {
     }
     #[test]
     fn lexes_binary_op_division() {
-        assert_eq!(lex("/").unwrap(), vec![Token::Division])
+        assert_eq!(lex("/").unwrap(), vec![Token::Slash])
     }
     #[test]
     fn lexes_binary_op_remainder() {
-        assert_eq!(lex("%").unwrap(), vec![Token::Remainder])
+        assert_eq!(lex("%").unwrap(), vec![Token::Percent])
     }
 }

@@ -34,9 +34,9 @@ impl TryFrom<Token> for UnaryOperator {
     type Error = ParserError;
     fn try_from(token: Token) -> Result<Self, Self::Error> {
         match token {
-            Token::BitwiseComplimentOperator => Ok(UnaryOperator::Complement),
-            Token::NegationOperator => Ok(UnaryOperator::Negate),
-            Token::DecrementOperator => Ok(UnaryOperator::Decrement),
+            Token::Tilde => Ok(UnaryOperator::Complement),
+            Token::Hyphen => Ok(UnaryOperator::Negate),
+            Token::DoubleHyphen => Ok(UnaryOperator::Decrement),
             found => Err(ParserError::UnexpectedToken {
                 expected: "Unary".to_owned(),
                 found,
@@ -60,10 +60,10 @@ impl TryFrom<Token> for BinaryOperator {
         match value {
             Token::Plus => Ok(BinaryOperator::Add),
             // We only have one name for the "-" token
-            Token::NegationOperator => Ok(BinaryOperator::Subtract),
+            Token::Hyphen => Ok(BinaryOperator::Subtract),
             Token::Star => Ok(BinaryOperator::Multiply),
-            Token::Division => Ok(BinaryOperator::Divide),
-            Token::Remainder => Ok(BinaryOperator::Remainder),
+            Token::Slash => Ok(BinaryOperator::Divide),
+            Token::Percent => Ok(BinaryOperator::Remainder),
             other => Err(ParserError::UnexpectedToken {
                 expected: "BinaryOperator".into(),
                 found: other,
@@ -169,9 +169,7 @@ impl Parser {
         let token = self.take_token()?;
         match token {
             Token::Constant(v) => Ok(Expression::Constant(v)),
-            Token::BitwiseComplimentOperator
-            | Token::NegationOperator
-            | Token::DecrementOperator => {
+            Token::Tilde | Token::Hyphen | Token::DoubleHyphen => {
                 let operator = UnaryOperator::try_from(token)?;
                 let inner_exp = self.parse_factor()?;
                 Ok(Expression::Unary(operator, Box::new(inner_exp)))
@@ -192,7 +190,7 @@ impl Parser {
     /// <exp> ::= <factor> | <exp> <binop> <exp>
     fn parse_exp(&mut self) -> Result<Expression, ParserError> {
         let mut left = self.parse_factor()?;
-        while let Some(Token::Plus | Token::NegationOperator) = self.peek() {
+        while let Some(Token::Plus | Token::Hyphen) = self.peek() {
             let op = BinaryOperator::try_from(self.take_token()?)?;
             let right = self.parse_factor()?;
             left = Expression::Binary {
@@ -262,7 +260,7 @@ mod tests {
     }
     #[test]
     fn parses_unary_expression() {
-        let result = Parser::new(vec![Token::NegationOperator, Token::Constant(2)])
+        let result = Parser::new(vec![Token::Hyphen, Token::Constant(2)])
             .parse_factor()
             .unwrap();
         assert_eq!(
@@ -274,7 +272,7 @@ mod tests {
     fn parses_expression_inside_parenths() {
         let result = Parser::new(vec![
             Token::OpenParenthesis,
-            Token::NegationOperator,
+            Token::Hyphen,
             Token::OpenParenthesis,
             Token::Constant(2),
             Token::CloseParenthesis,
