@@ -54,20 +54,28 @@ pub enum BinaryOperator {
     Remainder,
 }
 
-impl TryFrom<Token> for BinaryOperator {
+impl BinaryOperator {
+    fn get_precedence(&self) -> i32 {
+        match self {
+            BinaryOperator::Add => 45,
+            BinaryOperator::Subtract => 45,
+            BinaryOperator::Divide => 50,
+            BinaryOperator::Multiply => 50,
+            BinaryOperator::Remainder => 50,
+        }
+    }
+}
+
+impl TryFrom<&Token> for BinaryOperator {
     type Error = ParserError;
-    fn try_from(value: Token) -> Result<Self, Self::Error> {
+    fn try_from(value: &Token) -> Result<Self, Self::Error> {
         match value {
             Token::Plus => Ok(BinaryOperator::Add),
-            // We only have one name for the "-" token
             Token::Hyphen => Ok(BinaryOperator::Subtract),
             Token::Star => Ok(BinaryOperator::Multiply),
             Token::Slash => Ok(BinaryOperator::Divide),
             Token::Percent => Ok(BinaryOperator::Remainder),
-            other => Err(ParserError::UnexpectedToken {
-                expected: "BinaryOperator".into(),
-                found: other,
-            }),
+            _ => Err(ParserError::InvalidBinaryOp),
         }
     }
 }
@@ -88,6 +96,7 @@ pub struct Program(pub Function);
 #[derive(Debug, PartialEq)]
 pub enum ParserError {
     UnexpectedToken { expected: String, found: Token },
+    InvalidBinaryOp,
     UnexpectedEndOfInput,
 }
 
@@ -100,6 +109,7 @@ impl Display for ParserError {
                 write!(f, "{}, {:?}", expected, found)
             }
             ParserError::UnexpectedEndOfInput => write!(f, "UnexpectedEndOfInput"),
+            other => write!(f, "{:?}", other),
         }
     }
 }
@@ -120,8 +130,8 @@ impl Parser {
         let root = self.parse_program()?;
         Ok(root)
     }
-    fn peek(&self) -> Option<&Token> {
-        self.tokens.front()
+    fn peek(&self) -> Result<&Token, ParserError> {
+        self.tokens.front().ok_or(ParserError::UnexpectedEndOfInput)
     }
     fn take_token(&mut self) -> Result<Token, ParserError> {
         let token = self
@@ -156,7 +166,7 @@ impl Parser {
     }
     fn parse_statement(&mut self) -> Result<Statement, ParserError> {
         self.expect(Token::ReturnKeyword)?;
-        let return_val = self.parse_factor()?;
+        let return_val = self.parse_exp(0)?;
         self.expect(Token::Semicolon)?;
         Ok(Statement::Return(return_val))
     }
@@ -175,7 +185,7 @@ impl Parser {
                 Ok(Expression::Unary(operator, Box::new(inner_exp)))
             }
             Token::OpenParenthesis => {
-                let inner_exp = self.parse_exp()?;
+                let inner_exp = self.parse_exp(0)?;
                 self.expect(Token::CloseParenthesis)?;
                 Ok(inner_exp)
             }
@@ -188,11 +198,13 @@ impl Parser {
 
     /// use precedence climbing to parse binary operators
     /// <exp> ::= <factor> | <exp> <binop> <exp>
-    fn parse_exp(&mut self) -> Result<Expression, ParserError> {
+    fn parse_exp(&mut self, min_precedence: i32) -> Result<Expression, ParserError> {
         let mut left = self.parse_factor()?;
-        while let Some(Token::Plus | Token::Hyphen) = self.peek() {
-            let op = BinaryOperator::try_from(self.take_token()?)?;
-            let right = self.parse_factor()?;
+        while self.peek().is_ok_and(|token| {
+            BinaryOperator::try_from(token).is_ok_and(|t| t.get_precedence() >= min_precedence)
+        }) {
+            let op = BinaryOperator::try_from(&self.take_token()?)?;
+            let right = self.parse_exp(op.get_precedence() + 1)?;
             left = Expression::Binary {
                 op,
                 left: Box::new(left),
@@ -326,7 +338,7 @@ mod tests {
     #[test]
     fn parses_binary_op_addition() {
         let result = Parser::new(vec![Token::Constant(2), Token::Plus, Token::Constant(2)])
-            .parse_exp()
+            .parse_exp(0)
             .unwrap();
         assert_eq!(
             result,
@@ -334,6 +346,44 @@ mod tests {
                 op: BinaryOperator::Add,
                 left: Box::new(Expression::Constant(2)),
                 right: Box::new(Expression::Constant(2))
+            }
+        )
+    }
+    #[test]
+    fn parses_binary_op_multiplication() {
+        let result = Parser::new(vec![Token::Constant(2), Token::Star, Token::Constant(2)])
+            .parse_exp(0)
+            .unwrap();
+        assert_eq!(
+            result,
+            Expression::Binary {
+                op: BinaryOperator::Multiply,
+                left: Box::new(Expression::Constant(2)),
+                right: Box::new(Expression::Constant(2))
+            }
+        )
+    }
+    #[test]
+    fn parses_with_precedence() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::Plus,
+            Token::Constant(2),
+            Token::Star,
+            Token::Constant(3),
+        ])
+        .parse_exp(0)
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::Binary {
+                op: BinaryOperator::Add,
+                left: Box::new(Expression::Constant(1)),
+                right: Box::new(Expression::Binary {
+                    op: BinaryOperator::Multiply,
+                    left: Box::new(Expression::Constant(2)),
+                    right: Box::new(Expression::Constant(3))
+                })
             }
         )
     }
