@@ -7,7 +7,7 @@ use std::{
     fs::File,
     io::prelude::*,
     path::Path,
-    process::{exit, Command},
+    process::{Command, exit},
 };
 
 use crate::assembler::emit;

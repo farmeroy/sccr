@@ -23,6 +23,16 @@ pub enum Expression {
     },
 }
 
+impl Expression {
+    fn binary(op: BinaryOperator, left: Expression, right: Expression) -> Self {
+        Expression::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum UnaryOperator {
     Complement,
@@ -55,7 +65,7 @@ pub enum BinaryOperator {
 }
 
 impl BinaryOperator {
-    fn get_precedence(&self) -> i32 {
+    fn precedence(&self) -> i32 {
         match self {
             BinaryOperator::Add => 45,
             BinaryOperator::Subtract => 45,
@@ -200,16 +210,12 @@ impl Parser {
     /// <exp> ::= <factor> | <exp> <binop> <exp>
     fn parse_exp(&mut self, min_precedence: i32) -> Result<Expression, ParserError> {
         let mut left = self.parse_factor()?;
-        while self.peek().is_ok_and(|token| {
-            BinaryOperator::try_from(token).is_ok_and(|t| t.get_precedence() >= min_precedence)
-        }) {
+        while let Ok(op) = self.peek().and_then(BinaryOperator::try_from)
+            && op.precedence() >= min_precedence
+        {
             let op = BinaryOperator::try_from(&self.take_token()?)?;
-            let right = self.parse_exp(op.get_precedence() + 1)?;
-            left = Expression::Binary {
-                op,
-                left: Box::new(left),
-                right: Box::new(right),
-            };
+            let right = self.parse_exp(op.precedence() + 1)?;
+            left = Expression::binary(op, left, right);
         }
         Ok(left)
     }
@@ -244,6 +250,8 @@ pub fn pretty_print(root: &ASTRoot) {
 mod tests {
 
     use std::vec;
+
+    use crate::parser::Expression::Constant;
 
     use super::*;
 
@@ -337,16 +345,16 @@ mod tests {
     }
     #[test]
     fn parses_binary_op_addition() {
-        let result = Parser::new(vec![Token::Constant(2), Token::Plus, Token::Constant(2)])
+        let result = Parser::new(vec![Token::Constant(1), Token::Plus, Token::Constant(2)])
             .parse_exp(0)
             .unwrap();
         assert_eq!(
             result,
-            Expression::Binary {
-                op: BinaryOperator::Add,
-                left: Box::new(Expression::Constant(2)),
-                right: Box::new(Expression::Constant(2))
-            }
+            Expression::binary(
+                BinaryOperator::Add,
+                Expression::Constant(1),
+                Expression::Constant(2)
+            )
         )
     }
     #[test]
@@ -364,7 +372,7 @@ mod tests {
         )
     }
     #[test]
-    fn parses_with_precedence() {
+    fn binary_op_mutliply_precedes_add() {
         let result = Parser::new(vec![
             Token::Constant(1),
             Token::Plus,
@@ -385,6 +393,56 @@ mod tests {
                     right: Box::new(Expression::Constant(3))
                 })
             }
+        );
+    }
+    #[test]
+    fn binary_op_parenths_overrides_precedence() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::Star,
+            Token::OpenParenthesis,
+            Token::Constant(2),
+            Token::Plus,
+            Token::Constant(3),
+            Token::CloseParenthesis,
+        ])
+        .parse_exp(0)
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::Binary {
+                op: BinaryOperator::Multiply,
+                left: Box::new(Expression::Constant(1)),
+                right: Box::new(Expression::Binary {
+                    op: BinaryOperator::Add,
+                    left: Box::new(Expression::Constant(2)),
+                    right: Box::new(Expression::Constant(3))
+                })
+            }
+        )
+    }
+    #[test]
+    fn binary_op_subtract_is_left_associative() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::Hyphen,
+            Token::Constant(2),
+            Token::Hyphen,
+            Token::Constant(3),
+        ])
+        .parse_exp(0)
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::binary(
+                BinaryOperator::Subtract,
+                Expression::binary(
+                    BinaryOperator::Subtract,
+                    Expression::Constant(1),
+                    Expression::Constant(2)
+                ),
+                Expression::Constant(3)
+            )
         )
     }
 }
