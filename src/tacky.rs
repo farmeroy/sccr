@@ -22,6 +22,21 @@ pub enum Instruction {
         /// The dst of a unary operation must be a temporary variable
         dst: Val,
     },
+    Binary {
+        operator: BinaryOperator,
+        src1: Val,
+        src2: Val,
+        dst: Val,
+    },
+}
+
+#[derive(Debug, PartialEq, Clone)]
+pub enum BinaryOperator {
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -43,6 +58,28 @@ pub struct TackyGenerator {
     int_count: u64,
 }
 
+impl From<parser::UnaryOperator> for UnaryOperator {
+    fn from(value: parser::UnaryOperator) -> Self {
+        match value {
+            parser::UnaryOperator::Complement => UnaryOperator::Complement,
+            parser::UnaryOperator::Negate => UnaryOperator::Negate,
+            parser::UnaryOperator::Decrement => UnaryOperator::Decrement,
+        }
+    }
+}
+
+impl From<parser::BinaryOperator> for BinaryOperator {
+    fn from(value: parser::BinaryOperator) -> Self {
+        match value {
+            parser::BinaryOperator::Add => BinaryOperator::Add,
+            parser::BinaryOperator::Divide => BinaryOperator::Divide,
+            parser::BinaryOperator::Subtract => BinaryOperator::Subtract,
+            parser::BinaryOperator::Multiply => BinaryOperator::Multiply,
+            parser::BinaryOperator::Remainder => BinaryOperator::Remainder,
+        }
+    }
+}
+
 impl TackyGenerator {
     pub fn new() -> Self {
         Self { int_count: 0 }
@@ -51,13 +88,6 @@ impl TackyGenerator {
         let tmp = format!("tmp.{}", self.int_count);
         self.int_count += 1;
         tmp
-    }
-    fn convert_unop(&self, op: parser::UnaryOperator) -> UnaryOperator {
-        match op {
-            parser::UnaryOperator::Complement => UnaryOperator::Complement,
-            parser::UnaryOperator::Negate => UnaryOperator::Negate,
-            parser::UnaryOperator::Decrement => UnaryOperator::Decrement,
-        }
     }
     fn emit_statement(&mut self, e: parser::Statement, out: &mut Vec<Instruction>) {
         match e {
@@ -76,7 +106,7 @@ impl TackyGenerator {
                 let src = self.emit_val(*inner, out);
                 let dst_name = self.make_temporary();
                 let dst = Val::Var(dst_name);
-                let tacky_op = self.convert_unop(op);
+                let tacky_op = UnaryOperator::from(op);
                 out.push(Instruction::Unary {
                     operator: tacky_op,
                     src,
@@ -84,7 +114,20 @@ impl TackyGenerator {
                 });
                 dst
             }
-            parser::Expression::Binary { op, left, right } => todo!(),
+            parser::Expression::Binary { op, left, right } => {
+                let src1 = self.emit_val(*left, out);
+                let src2 = self.emit_val(*right, out);
+                let dst_name = self.make_temporary();
+                let dst = Val::Var(dst_name);
+                let operator = BinaryOperator::from(op);
+                out.push(Instruction::Binary {
+                    operator,
+                    src1,
+                    src2,
+                    dst: dst.clone(),
+                });
+                dst
+            }
         }
     }
     pub fn emit_program(&mut self, p: parser::Program) -> Program {

@@ -251,8 +251,6 @@ mod tests {
 
     use std::vec;
 
-    use crate::parser::Expression::Constant;
-
     use super::*;
 
     #[test]

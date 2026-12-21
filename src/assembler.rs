@@ -107,6 +107,14 @@ fn gen_instructions(instructions: Vec<tacky::Instruction>) -> Vec<Instruction> {
                     dst: gen_operand(dst),
                 })
             }
+            tacky::Instruction::Binary {
+                operator,
+                src1,
+                src2,
+                dst,
+            } => {
+                todo!()
+            }
         }
     }
     return result;
