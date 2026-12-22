@@ -127,54 +127,42 @@ pub struct Function {
 #[derive(Debug, PartialEq)]
 pub struct Program(Function);
 
-fn gen_instructions(instructions: Vec<tacky::Instruction>) -> Vec<Instruction> {
-    let mut result = vec![];
-    for instr in instructions {
-        match instr {
-            tacky::Instruction::Return { val } => {
-                result.push(Instruction::Mov {
-                    src: Operand::from(val),
-                    dst: Operand::Register(Reg::AX),
-                });
-                result.push(Instruction::Ret)
-            }
-            tacky::Instruction::Unary { operator, src, dst } => {
-                result.push(Instruction::Mov {
+fn gen_instruction(instr: tacky::Instruction) -> Vec<Instruction> {
+    match instr {
+        tacky::Instruction::Return { val } => vec![
+            Instruction::Mov {
+                src: Operand::from(val),
+                dst: Operand::Register(Reg::AX),
+            },
+            Instruction::Ret,
+        ],
+        tacky::Instruction::Unary { operator, src, dst } => {
+            vec![
+                Instruction::Mov {
                     src: Operand::from(src),
                     dst: Operand::from(dst.clone()),
-                });
-                result.push(Instruction::Unary {
+                },
+                Instruction::Unary {
                     operator: UnaryOperator::from(operator),
                     dst: Operand::from(dst),
-                });
-            }
-            tacky::Instruction::Binary {
-                operator,
-                src1,
-                src2,
-                dst,
-            } => {
-                let res = match operator {
-                    tacky::BinaryOperator::Add => {
-                        gen_binary_op(BinaryOperator::Add, src1, src2, dst)
-                    }
-                    tacky::BinaryOperator::Subtract => {
-                        gen_binary_op(BinaryOperator::Sub, src1, src2, dst)
-                    }
-                    tacky::BinaryOperator::Multiply => {
-                        gen_binary_op(BinaryOperator::Mult, src1, src2, dst)
-                    }
-                    tacky::BinaryOperator::Divide => gen_division(src1, src2, dst, Reg::AX),
-
-                    tacky::BinaryOperator::Remainder => gen_division(src1, src2, dst, Reg::DX),
-                };
-                result.extend(res);
-            }
+                },
+            ]
         }
+        tacky::Instruction::Binary {
+            operator,
+            src1,
+            src2,
+            dst,
+        } => match operator {
+            tacky::BinaryOperator::Add => gen_binary_op(BinaryOperator::Add, src1, src2, dst),
+            tacky::BinaryOperator::Subtract => gen_binary_op(BinaryOperator::Sub, src1, src2, dst),
+            tacky::BinaryOperator::Multiply => gen_binary_op(BinaryOperator::Mult, src1, src2, dst),
+            tacky::BinaryOperator::Divide => gen_division(src1, src2, dst, Reg::AX),
+            tacky::BinaryOperator::Remainder => gen_division(src1, src2, dst, Reg::DX),
+        },
     }
-
-    return result;
 }
+
 fn gen_division(
     src1: tacky::Val,
     src2: tacky::Val,
@@ -215,7 +203,11 @@ fn gen_binary_op(
 fn gen_function(function: tacky::Function) -> Function {
     Function {
         name: function.identifier,
-        instructions: gen_instructions(function.body),
+        instructions: function
+            .body
+            .into_iter()
+            .flat_map(gen_instruction)
+            .collect(),
     }
 }
 
@@ -329,9 +321,9 @@ mod tests {
 
     #[test]
     fn generate_instruction_from_return() {
-        let res = gen_instructions(vec![tacky::Instruction::Return {
+        let res = gen_instruction(tacky::Instruction::Return {
             val: tacky::Val::Constant(2),
-        }]);
+        });
         assert_eq!(
             res,
             vec![
@@ -345,12 +337,12 @@ mod tests {
     }
     #[test]
     fn generate_instructions_from_binop() {
-        let res = gen_instructions(vec![tacky::Instruction::Binary {
+        let res = gen_instruction(tacky::Instruction::Binary {
             operator: tacky::BinaryOperator::Add,
             src1: tacky::Val::Constant(1),
             src2: tacky::Val::Constant(2),
             dst: tacky::Val::Var("tmp.0".to_string()),
-        }]);
+        });
         assert_eq!(
             res,
             vec![
