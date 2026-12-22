@@ -14,12 +14,23 @@ pub enum Operand {
     Stack(ByteOffset),
 }
 
+impl From<tacky::Val> for Operand {
+    fn from(value: tacky::Val) -> Self {
+        match value {
+            tacky::Val::Constant(v) => Operand::Imm(v),
+            tacky::Val::Var(v) => Operand::Pseudo(v),
+        }
+    }
+}
+
 type ByteOffset = i32;
 
 #[derive(Debug, PartialEq)]
 pub enum Reg {
     AX,
     R10,
+    DX,
+    R11,
 }
 
 impl Display for Operand {
@@ -29,6 +40,8 @@ impl Display for Operand {
             Operand::Register(reg) => match reg {
                 Reg::AX => write!(f, "%eax"),
                 Reg::R10 => write!(f, "%r10d"),
+                Reg::DX => todo!(),
+                Reg::R11 => todo!(),
             },
             Operand::Pseudo(v) => write!(f, "{}", v),
             Operand::Stack(v) => write!(f, "{}(%rbp)", v),
@@ -37,27 +50,58 @@ impl Display for Operand {
 }
 
 #[derive(Debug, PartialEq)]
-pub enum Operator {
+pub enum UnaryOperator {
     Not,
     Neg,
 }
 
-impl Display for Operator {
+impl From<tacky::UnaryOperator> for UnaryOperator {
+    fn from(op: tacky::UnaryOperator) -> Self {
+        match op {
+            tacky::UnaryOperator::Complement => UnaryOperator::Not,
+            tacky::UnaryOperator::Negate => UnaryOperator::Neg,
+            _ => todo!(),
+        }
+    }
+}
+
+impl Display for UnaryOperator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Operator::Not => write!(f, "notl"),
-            Operator::Neg => write!(f, "negl"),
+            UnaryOperator::Not => write!(f, "notl"),
+            UnaryOperator::Neg => write!(f, "negl"),
         }
     }
 }
 
 #[derive(Debug, PartialEq)]
+pub enum BinaryOperator {
+    Add,
+    Sub,
+    Mult,
+}
+
+#[derive(Debug, PartialEq)]
 pub enum Instruction {
-    Mov { src: Operand, dst: Operand },
+    Mov {
+        src: Operand,
+        dst: Operand,
+    },
     Ret,
-    Unary { operator: Operator, dst: Operand },
+    Unary {
+        operator: UnaryOperator,
+        dst: Operand,
+    },
+    Binary {
+        operator: BinaryOperator,
+        src: Operand,
+        dst: Operand,
+    },
+    Idiv(Operand),
+    Cdq,
     AllocateStack(i32),
 }
+
 impl Display for Instruction {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -65,6 +109,9 @@ impl Display for Instruction {
             Instruction::Mov { src, dst } => write!(f, "movl\t{}, {}", src, dst),
             Instruction::Unary { operator, dst } => write!(f, "{}\t{}", operator, dst),
             Instruction::AllocateStack(i) => write!(f, "subq\t${}, %rsp", i),
+            Instruction::Cdq => todo!(),
+            Instruction::Idiv(o) => todo!(),
+            Instruction::Binary { operator, src, dst } => todo!(),
         }
     }
 }
@@ -80,32 +127,26 @@ pub struct Function {
 #[derive(Debug, PartialEq)]
 pub struct Program(Function);
 
-fn gen_operand(exp: tacky::Val) -> Operand {
-    match exp {
-        tacky::Val::Constant(v) => Operand::Imm(v),
-        tacky::Val::Var(v) => Operand::Pseudo(v),
-    }
-}
 fn gen_instructions(instructions: Vec<tacky::Instruction>) -> Vec<Instruction> {
     let mut result = vec![];
     for instr in instructions {
         match instr {
             tacky::Instruction::Return { val } => {
                 result.push(Instruction::Mov {
-                    src: gen_operand(val),
+                    src: Operand::from(val),
                     dst: Operand::Register(Reg::AX),
                 });
                 result.push(Instruction::Ret)
             }
             tacky::Instruction::Unary { operator, src, dst } => {
                 result.push(Instruction::Mov {
-                    src: gen_operand(src),
-                    dst: gen_operand(dst.clone()),
+                    src: Operand::from(src),
+                    dst: Operand::from(dst.clone()),
                 });
                 result.push(Instruction::Unary {
-                    operator: gen_operator(operator),
-                    dst: gen_operand(dst),
-                })
+                    operator: UnaryOperator::from(operator),
+                    dst: Operand::from(dst),
+                });
             }
             tacky::Instruction::Binary {
                 operator,
@@ -113,18 +154,63 @@ fn gen_instructions(instructions: Vec<tacky::Instruction>) -> Vec<Instruction> {
                 src2,
                 dst,
             } => {
-                todo!()
+                let res = match operator {
+                    tacky::BinaryOperator::Add => {
+                        gen_binary_op(BinaryOperator::Add, src1, src2, dst)
+                    }
+                    tacky::BinaryOperator::Subtract => {
+                        gen_binary_op(BinaryOperator::Sub, src1, src2, dst)
+                    }
+                    tacky::BinaryOperator::Multiply => {
+                        gen_binary_op(BinaryOperator::Mult, src1, src2, dst)
+                    }
+                    tacky::BinaryOperator::Divide => gen_division(src1, src2, dst, Reg::AX),
+
+                    tacky::BinaryOperator::Remainder => gen_division(src1, src2, dst, Reg::DX),
+                };
+                result.extend(res);
             }
         }
     }
+
     return result;
 }
-fn gen_operator(op: tacky::UnaryOperator) -> Operator {
-    match op {
-        tacky::UnaryOperator::Complement => Operator::Not,
-        tacky::UnaryOperator::Negate => Operator::Neg,
-        _ => todo!(),
-    }
+fn gen_division(
+    src1: tacky::Val,
+    src2: tacky::Val,
+    dst: tacky::Val,
+    register: Reg,
+) -> Vec<Instruction> {
+    vec![
+        Instruction::Mov {
+            src: Operand::from(src1),
+            dst: Register(Reg::AX),
+        },
+        Instruction::Cdq,
+        Instruction::Idiv(Operand::from(src2)),
+        Instruction::Mov {
+            src: Register(register),
+            dst: Operand::from(dst),
+        },
+    ]
+}
+fn gen_binary_op(
+    operator: BinaryOperator,
+    src1: tacky::Val,
+    src2: tacky::Val,
+    dst: tacky::Val,
+) -> Vec<Instruction> {
+    vec![
+        Instruction::Mov {
+            src: Operand::from(src1),
+            dst: Operand::from(dst.clone()),
+        },
+        Instruction::Binary {
+            operator,
+            src: Operand::from(src2),
+            dst: Operand::from(dst),
+        },
+    ]
 }
 fn gen_function(function: tacky::Function) -> Function {
     Function {
@@ -254,6 +340,29 @@ mod tests {
                     dst: Operand::Register(Reg::AX)
                 },
                 Instruction::Ret
+            ]
+        )
+    }
+    #[test]
+    fn generate_instructions_from_binop() {
+        let res = gen_instructions(vec![tacky::Instruction::Binary {
+            operator: tacky::BinaryOperator::Add,
+            src1: tacky::Val::Constant(1),
+            src2: tacky::Val::Constant(2),
+            dst: tacky::Val::Var("tmp.0".to_string()),
+        }]);
+        assert_eq!(
+            res,
+            vec![
+                Instruction::Mov {
+                    src: Operand::Imm(1),
+                    dst: Operand::Pseudo("tmp.0".to_string())
+                },
+                Instruction::Binary {
+                    operator: BinaryOperator::Add,
+                    src: Operand::Imm(2),
+                    dst: Operand::Pseudo("tmp.0".to_string())
+                }
             ]
         )
     }
