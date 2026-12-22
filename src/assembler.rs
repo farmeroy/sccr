@@ -6,7 +6,7 @@ use std::{
 
 use crate::{assembler::Operand::Register, tacky};
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Operand {
     Imm(i64),
     Register(Reg),
@@ -25,7 +25,7 @@ impl From<tacky::Val> for Operand {
 
 type ByteOffset = i32;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub enum Reg {
     AX,
     R10,
@@ -300,12 +300,16 @@ fn rewrite_movs(program: Program, offset: ByteOffset) -> Program {
                 dst,
             } => {
                 instructions.push(Instruction::Mov {
-                    src,
+                    src: dst.clone(),
                     dst: Operand::Register(Reg::R11),
                 });
                 instructions.push(Instruction::Binary {
                     operator: BinaryOperator::Mult,
-                    src: Register(Reg::R11),
+                    src,
+                    dst: Operand::Register(Reg::R11),
+                });
+                instructions.push(Instruction::Mov {
+                    src: Operand::Register(Reg::R11),
                     dst,
                 })
             }
