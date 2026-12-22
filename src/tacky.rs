@@ -39,6 +39,18 @@ pub enum BinaryOperator {
     Remainder,
 }
 
+impl From<parser::BinaryOperator> for BinaryOperator {
+    fn from(value: parser::BinaryOperator) -> Self {
+        match value {
+            parser::BinaryOperator::Add => BinaryOperator::Add,
+            parser::BinaryOperator::Divide => BinaryOperator::Divide,
+            parser::BinaryOperator::Subtract => BinaryOperator::Subtract,
+            parser::BinaryOperator::Multiply => BinaryOperator::Multiply,
+            parser::BinaryOperator::Remainder => BinaryOperator::Remainder,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Val {
     Constant(i64),
@@ -52,14 +64,6 @@ pub enum UnaryOperator {
     Decrement,
 }
 
-pub type Identifier = String;
-
-#[derive(Debug, Default)]
-pub struct TackyGenerator {
-    int_count: u64,
-    instructions: Vec<Instruction>,
-}
-
 impl From<parser::UnaryOperator> for UnaryOperator {
     fn from(value: parser::UnaryOperator) -> Self {
         match value {
@@ -70,16 +74,12 @@ impl From<parser::UnaryOperator> for UnaryOperator {
     }
 }
 
-impl From<parser::BinaryOperator> for BinaryOperator {
-    fn from(value: parser::BinaryOperator) -> Self {
-        match value {
-            parser::BinaryOperator::Add => BinaryOperator::Add,
-            parser::BinaryOperator::Divide => BinaryOperator::Divide,
-            parser::BinaryOperator::Subtract => BinaryOperator::Subtract,
-            parser::BinaryOperator::Multiply => BinaryOperator::Multiply,
-            parser::BinaryOperator::Remainder => BinaryOperator::Remainder,
-        }
-    }
+pub type Identifier = String;
+
+#[derive(Debug, Default)]
+pub struct TackyGenerator {
+    int_count: u64,
+    instructions: Vec<Instruction>,
 }
 
 impl TackyGenerator {
@@ -155,16 +155,27 @@ mod tests {
 
     #[test]
     fn emits_expression_constant() {
-        let result = TackyGenerator::new().emit_val(parser::Expression::Constant(2));
+        let mut tacky = TackyGenerator::new();
+        let result = tacky.emit_val(parser::Expression::Constant(2));
         assert_eq!(result, Val::Constant(2));
+        assert!(tacky.instructions.is_empty());
     }
     #[test]
-    fn emits_nested_constant() {
-        let result = TackyGenerator::new().emit_val(parser::Expression::Unary(
+    fn emits_unary_complement() {
+        let mut tacky = TackyGenerator::new();
+        let result = tacky.emit_val(parser::Expression::Unary(
             parser::UnaryOperator::Complement,
             Box::new(parser::Expression::Constant(2)),
         ));
         assert_eq!(result, Val::Var("tmp.0".to_owned()));
+        assert_eq!(
+            tacky.instructions,
+            vec![Instruction::Unary {
+                operator: UnaryOperator::Complement,
+                src: Val::Constant(2),
+                dst: Val::Var("tmp.0".to_owned())
+            }]
+        )
     }
     #[test]
     fn emmit_increments_tmp_val() {
@@ -181,15 +192,25 @@ mod tests {
         assert_eq!(result, Val::Var("tmp.1".to_owned()));
     }
     #[test]
-    fn emmit_return() {
+    fn emmit_return_statement_appears_last() {
         let mut tacky = TackyGenerator::new();
         tacky.emit_statement(parser::Statement::Return(parser::Expression::Unary(
             parser::UnaryOperator::Complement,
             Box::new(parser::Expression::Constant(2)),
         )));
-        assert!(tacky.instructions.contains(&Instruction::Return {
-            val: Val::Var("tmp.0".to_owned())
-        }));
+        assert_eq!(
+            tacky.instructions,
+            vec![
+                Instruction::Unary {
+                    operator: UnaryOperator::Complement,
+                    src: Val::Constant(2),
+                    dst: Val::Var("tmp.0".to_owned())
+                },
+                Instruction::Return {
+                    val: Val::Var("tmp.0".to_owned())
+                }
+            ]
+        );
     }
     #[test]
     fn emits_tacky() {
@@ -217,6 +238,25 @@ mod tests {
                     ]
                 }
             }
+        )
+    }
+    #[test]
+    fn emits_binary_operation() {
+        let mut tacky = TackyGenerator::new();
+        let result = tacky.emit_val(parser::Expression::Binary {
+            op: parser::BinaryOperator::Add,
+            left: Box::new(parser::Expression::Constant(1)),
+            right: Box::new(parser::Expression::Constant(2)),
+        });
+        assert_eq!(result, Val::Var("tmp.0".to_string()));
+        assert_eq!(
+            tacky.instructions,
+            vec![Instruction::Binary {
+                operator: BinaryOperator::Add,
+                src1: Val::Constant(1),
+                src2: Val::Constant(2),
+                dst: Val::Var("tmp.0".to_string())
+            }]
         )
     }
 }
