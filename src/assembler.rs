@@ -249,6 +249,12 @@ fn resolve_pseudo_registers(instructions: Vec<Instruction>) -> (Vec<Instruction>
                 operator,
                 dst: stack.resolve(dst),
             },
+            Instruction::Idiv(op) => Instruction::Idiv(stack.resolve(op)),
+            Instruction::Binary { operator, src, dst } => Instruction::Binary {
+                operator,
+                src: stack.resolve(src),
+                dst: stack.resolve(dst),
+            },
             other => other,
         })
         .collect();
@@ -280,6 +286,58 @@ fn rewrite_movs(program: Program, offset: ByteOffset) -> Program {
                     src: Register(Reg::R10),
                     dst: Operand::Stack(d),
                 });
+            }
+            Instruction::Idiv(Operand::Imm(v)) => {
+                instructions.push(Instruction::Mov {
+                    src: Operand::Imm(v),
+                    dst: Operand::Register(Reg::R10),
+                });
+                instructions.push(Instruction::Idiv(Operand::Register(Reg::R10)));
+            }
+            Instruction::Binary {
+                operator: BinaryOperator::Mult,
+                src,
+                dst,
+            } => {
+                instructions.push(Instruction::Mov {
+                    src,
+                    dst: Operand::Register(Reg::R11),
+                });
+                instructions.push(Instruction::Binary {
+                    operator: BinaryOperator::Mult,
+                    src: Register(Reg::R11),
+                    dst,
+                })
+            }
+            Instruction::Binary {
+                operator: BinaryOperator::Add,
+                src,
+                dst,
+            } => {
+                instructions.push(Instruction::Mov {
+                    src,
+                    dst: Operand::Register(Reg::R10),
+                });
+                instructions.push(Instruction::Binary {
+                    operator: BinaryOperator::Add,
+                    src: Operand::Register(Reg::R10),
+                    dst,
+                })
+            }
+            Instruction::Binary {
+                operator: BinaryOperator::Sub,
+                src,
+                dst,
+            } => {
+                instructions.push(Instruction::Mov {
+                    src,
+                    dst: Operand::Register(Reg::R10),
+                });
+                instructions.push(Instruction::Binary {
+                    operator: BinaryOperator::Sub,
+                    src: Operand::Register(Reg::R10),
+                    dst,
+                })
             }
             other => instructions.push(other),
         }
