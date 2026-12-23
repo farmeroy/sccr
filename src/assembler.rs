@@ -398,7 +398,28 @@ mod tests {
         )
     }
     #[test]
-    fn generate_instructions_from_binop() {
+    fn move_precedes_unary_op() {
+        let res = gen_instruction(tacky::Instruction::Unary {
+            operator: tacky::UnaryOperator::Negate,
+            src: tacky::Val::Constant(2),
+            dst: tacky::Val::Var("tmp.0".to_string()),
+        });
+        assert_eq!(
+            res,
+            vec![
+                Instruction::Mov {
+                    src: Operand::Imm(2),
+                    dst: Operand::Pseudo("tmp.0".to_string())
+                },
+                Instruction::Unary {
+                    operator: UnaryOperator::Neg,
+                    dst: Operand::Pseudo("tmp.0".to_string())
+                }
+            ]
+        )
+    }
+    #[test]
+    fn move_precedes_binary() {
         let res = gen_instruction(tacky::Instruction::Binary {
             operator: tacky::BinaryOperator::Add,
             src1: tacky::Val::Constant(1),
@@ -419,5 +440,53 @@ mod tests {
                 }
             ]
         )
+    }
+    #[test]
+    fn division_uses_reg_ax() {
+        let res = gen_instruction(tacky::Instruction::Binary {
+            operator: tacky::BinaryOperator::Divide,
+            src1: tacky::Val::Constant(1),
+            src2: tacky::Val::Constant(2),
+            dst: tacky::Val::Var("tmp.0".to_string()),
+        });
+        assert_eq!(
+            res,
+            vec![
+                Instruction::Mov {
+                    src: Operand::Imm(1),
+                    dst: Operand::Register(Reg::AX)
+                },
+                Instruction::Cdq,
+                Instruction::Idiv(Operand::Imm(2)),
+                Instruction::Mov {
+                    src: Operand::Register(Reg::AX),
+                    dst: Operand::Pseudo("tmp.0".to_string())
+                }
+            ]
+        );
+    }
+    #[test]
+    fn remainder_uses_reg_dx() {
+        let res = gen_instruction(tacky::Instruction::Binary {
+            operator: tacky::BinaryOperator::Remainder,
+            src1: tacky::Val::Constant(1),
+            src2: tacky::Val::Constant(2),
+            dst: tacky::Val::Var("tmp.0".to_string()),
+        });
+        assert_eq!(
+            res,
+            vec![
+                Instruction::Mov {
+                    src: Operand::Imm(1),
+                    dst: Operand::Register(Reg::AX)
+                },
+                Instruction::Cdq,
+                Instruction::Idiv(Operand::Imm(2)),
+                Instruction::Mov {
+                    src: Operand::Register(Reg::DX),
+                    dst: Operand::Pseudo("tmp.0".to_string())
+                }
+            ]
+        );
     }
 }
