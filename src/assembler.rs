@@ -40,8 +40,8 @@ impl Display for Operand {
             Operand::Register(reg) => match reg {
                 Reg::AX => write!(f, "%eax"),
                 Reg::R10 => write!(f, "%r10d"),
-                Reg::DX => todo!(),
-                Reg::R11 => todo!(),
+                Reg::DX => write!(f, "%edx"),
+                Reg::R11 => write!(f, "%r11d"),
             },
             Operand::Pseudo(v) => write!(f, "{}", v),
             Operand::Stack(v) => write!(f, "{}(%rbp)", v),
@@ -81,6 +81,16 @@ pub enum BinaryOperator {
     Mult,
 }
 
+impl Display for BinaryOperator {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            BinaryOperator::Add => write!(f, "addl"),
+            BinaryOperator::Sub => write!(f, "subl"),
+            BinaryOperator::Mult => write!(f, "imul"),
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum Instruction {
     Mov {
@@ -109,9 +119,11 @@ impl Display for Instruction {
             Instruction::Mov { src, dst } => write!(f, "movl\t{}, {}", src, dst),
             Instruction::Unary { operator, dst } => write!(f, "{}\t{}", operator, dst),
             Instruction::AllocateStack(i) => write!(f, "subq\t${}, %rsp", i),
-            Instruction::Cdq => todo!(),
-            Instruction::Idiv(o) => todo!(),
-            Instruction::Binary { operator, src, dst } => todo!(),
+            Instruction::Cdq => write!(f, "cdq"),
+            Instruction::Idiv(o) => write!(f, "idivl\t{}", o),
+            Instruction::Binary { operator, src, dst } => {
+                write!(f, "{}\t{}, {}", operator, src, dst)
+            }
         }
     }
 }
