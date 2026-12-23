@@ -176,7 +176,7 @@ impl Parser {
     }
     fn parse_statement(&mut self) -> Result<Statement, ParserError> {
         self.expect(Token::ReturnKeyword)?;
-        let return_val = self.parse_exp(0)?;
+        let return_val = self.parse_exp()?;
         self.expect(Token::Semicolon)?;
         Ok(Statement::Return(return_val))
     }
@@ -195,7 +195,7 @@ impl Parser {
                 Ok(Expression::Unary(operator, Box::new(inner_exp)))
             }
             Token::OpenParenthesis => {
-                let inner_exp = self.parse_exp(0)?;
+                let inner_exp = self.parse_exp()?;
                 self.expect(Token::CloseParenthesis)?;
                 Ok(inner_exp)
             }
@@ -208,16 +208,19 @@ impl Parser {
 
     /// use precedence climbing to parse binary operators
     /// <exp> ::= <factor> | <exp> <binop> <exp>
-    fn parse_exp(&mut self, min_precedence: i32) -> Result<Expression, ParserError> {
+    fn parse_exp_with_precedence(&mut self, min_precedence: i32) -> Result<Expression, ParserError> {
         let mut left = self.parse_factor()?;
         while let Ok(op) = self.peek().and_then(BinaryOperator::try_from)
             && op.precedence() >= min_precedence
         {
             let op = BinaryOperator::try_from(&self.take_token()?)?;
-            let right = self.parse_exp(op.precedence() + 1)?;
+            let right = self.parse_exp_with_precedence(op.precedence() + 1)?;
             left = Expression::binary(op, left, right);
         }
         Ok(left)
+    }
+    fn parse_exp(&mut self) -> Result<Expression, ParserError> {
+        self.parse_exp_with_precedence(0)
     }
     fn parse_function(&mut self) -> Result<Function, ParserError> {
         self.expect(Token::IntKeyword)?;
@@ -344,7 +347,7 @@ mod tests {
     #[test]
     fn parses_binary_op_addition() {
         let result = Parser::new(vec![Token::Constant(1), Token::Plus, Token::Constant(2)])
-            .parse_exp(0)
+            .parse_exp()
             .unwrap();
         assert_eq!(
             result,
@@ -358,7 +361,7 @@ mod tests {
     #[test]
     fn parses_binary_op_multiplication() {
         let result = Parser::new(vec![Token::Constant(2), Token::Star, Token::Constant(2)])
-            .parse_exp(0)
+            .parse_exp()
             .unwrap();
         assert_eq!(
             result,
@@ -378,7 +381,7 @@ mod tests {
             Token::Star,
             Token::Constant(3),
         ])
-        .parse_exp(0)
+        .parse_exp()
         .unwrap();
         assert_eq!(
             result,
@@ -404,7 +407,7 @@ mod tests {
             Token::Constant(3),
             Token::CloseParenthesis,
         ])
-        .parse_exp(0)
+        .parse_exp()
         .unwrap();
         assert_eq!(
             result,
@@ -428,7 +431,7 @@ mod tests {
             Token::Hyphen,
             Token::Constant(3),
         ])
-        .parse_exp(0)
+        .parse_exp()
         .unwrap();
         assert_eq!(
             result,
