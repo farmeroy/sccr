@@ -4,7 +4,7 @@ use std::{
     fmt::{Display, Write},
 };
 
-use crate::{assembler::Operand::Register, tacky};
+use crate::tacky;
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum Operand {
@@ -60,7 +60,7 @@ impl From<tacky::UnaryOperator> for UnaryOperator {
         match op {
             tacky::UnaryOperator::Complement => UnaryOperator::Not,
             tacky::UnaryOperator::Negate => UnaryOperator::Neg,
-            _ => todo!(),
+            tacky::UnaryOperator::Decrement => todo!(),
         }
     }
 }
@@ -184,12 +184,12 @@ fn gen_division(
     vec![
         Instruction::Mov {
             src: Operand::from(src1),
-            dst: Register(Reg::AX),
+            dst: Operand::Register(Reg::AX),
         },
         Instruction::Cdq,
         Instruction::Idiv(Operand::from(src2)),
         Instruction::Mov {
-            src: Register(register),
+            src: Operand::Register(register),
             dst: Operand::from(dst),
         },
     ]
@@ -292,10 +292,10 @@ fn rewrite_movs(program: Program, offset: ByteOffset) -> Program {
             } => {
                 instructions.push(Instruction::Mov {
                     src: Operand::Stack(s),
-                    dst: Register(Reg::R10),
+                    dst: Operand::Register(Reg::R10),
                 });
                 instructions.push(Instruction::Mov {
-                    src: Register(Reg::R10),
+                    src: Operand::Register(Reg::R10),
                     dst: Operand::Stack(d),
                 });
             }
@@ -410,7 +410,7 @@ mod tests {
         )
     }
     #[test]
-    fn move_precedes_unary_op() {
+    fn converts_tacky_negate() {
         let res = gen_instruction(tacky::Instruction::Unary {
             operator: tacky::UnaryOperator::Negate,
             src: tacky::Val::Constant(2),
@@ -431,7 +431,7 @@ mod tests {
         )
     }
     #[test]
-    fn move_precedes_binary() {
+    fn converts_tacky_add() {
         let res = gen_instruction(tacky::Instruction::Binary {
             operator: tacky::BinaryOperator::Add,
             src1: tacky::Val::Constant(1),
@@ -454,7 +454,30 @@ mod tests {
         )
     }
     #[test]
-    fn division_uses_reg_ax() {
+    fn converts_tacky_subtract() {
+        let res = gen_instruction(tacky::Instruction::Binary {
+            operator: tacky::BinaryOperator::Subtract,
+            src1: tacky::Val::Constant(1),
+            src2: tacky::Val::Constant(2),
+            dst: tacky::Val::Var("tmp.0".to_string()),
+        });
+        assert_eq!(
+            res,
+            vec![
+                Instruction::Mov {
+                    src: Operand::Imm(1),
+                    dst: Operand::Pseudo("tmp.0".to_string())
+                },
+                Instruction::Binary {
+                    operator: BinaryOperator::Sub,
+                    src: Operand::Imm(2),
+                    dst: Operand::Pseudo("tmp.0".to_string())
+                }
+            ]
+        )
+    }
+    #[test]
+    fn converts_tacky_division() {
         let res = gen_instruction(tacky::Instruction::Binary {
             operator: tacky::BinaryOperator::Divide,
             src1: tacky::Val::Constant(1),
@@ -478,7 +501,7 @@ mod tests {
         );
     }
     #[test]
-    fn remainder_uses_reg_dx() {
+    fn converts_tacky_remainder() {
         let res = gen_instruction(tacky::Instruction::Binary {
             operator: tacky::BinaryOperator::Remainder,
             src1: tacky::Val::Constant(1),
