@@ -86,7 +86,7 @@ impl Display for BinaryOperator {
         match self {
             BinaryOperator::Add => write!(f, "addl"),
             BinaryOperator::Sub => write!(f, "subl"),
-            BinaryOperator::Mult => write!(f, "imul"),
+            BinaryOperator::Mult => write!(f, "imull"),
         }
     }
 }
