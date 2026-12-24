@@ -85,7 +85,7 @@ impl TryFrom<&Token> for BinaryOperator {
             Token::Star => Ok(BinaryOperator::Multiply),
             Token::Slash => Ok(BinaryOperator::Divide),
             Token::Percent => Ok(BinaryOperator::Remainder),
-            _ => Err(ParserError::InvalidBinaryOp),
+            found => Err(ParserError::InvalidBinaryOp {found: found.to_owned()}),
         }
     }
 }
@@ -106,7 +106,7 @@ pub struct Program(pub Function);
 #[derive(Debug, PartialEq)]
 pub enum ParserError {
     UnexpectedToken { expected: String, found: Token },
-    InvalidBinaryOp,
+    InvalidBinaryOp { found: Token },
     UnexpectedEndOfInput,
 }
 
@@ -116,10 +116,10 @@ impl Display for ParserError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ParserError::UnexpectedToken { expected, found } => {
-                write!(f, "{}, {:?}", expected, found)
+                write!(f, "Expected {}, found {:?}", expected, found)
             }
             ParserError::UnexpectedEndOfInput => write!(f, "UnexpectedEndOfInput"),
-            other => write!(f, "{:?}", other),
+            ParserError::InvalidBinaryOp { found } => write!(f, "Expected BinaryOperator found {:?}", found),
         }
     }
 }
@@ -181,10 +181,9 @@ impl Parser {
         Ok(Statement::Return(return_val))
     }
 
-    /// according to the grammar:
-    /// <factor> ::= <int> | <unop> <factor> | "("<exp>")"
-    /// this separates the cases where a simple expression can be parsed using recursive descent
-    /// binary operators require precedence climbing
+    /// Factors (simple expressions) can be parsed using recursive descent
+    /// `<factor> ::= <int> | <unop> <factor> | "("<exp>")"`
+    /// expressions (eg binary operators) require precedence climbing
     fn parse_factor(&mut self) -> Result<Expression, ParserError> {
         let token = self.take_token()?;
         match token {
@@ -207,7 +206,7 @@ impl Parser {
     }
 
     /// use precedence climbing to parse binary operators
-    /// <exp> ::= <factor> | <exp> <binop> <exp>
+    /// `<exp> := <factor> | <exp> <binop> <exp>`
     fn parse_exp_with_precedence(&mut self, min_precedence: i32) -> Result<Expression, ParserError> {
         let mut left = self.parse_factor()?;
         while let Ok(op) = self.peek().and_then(BinaryOperator::try_from)
