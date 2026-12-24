@@ -62,11 +62,21 @@ pub enum BinaryOperator {
     Multiply,
     Divide,
     Remainder,
+    BitwiseAND,
+    BitwiseOR,
+    BitwiseXOR,
+    BitwiseLeftShift,
+    BitwiseRightShift,
 }
 
 impl BinaryOperator {
     fn precedence(&self) -> i32 {
         match self {
+            BinaryOperator::BitwiseOR => 37,
+            BinaryOperator::BitwiseXOR => 38,
+            BinaryOperator::BitwiseAND => 39,
+            BinaryOperator::BitwiseLeftShift => 40,
+            BinaryOperator::BitwiseRightShift => 40,
             BinaryOperator::Add => 45,
             BinaryOperator::Subtract => 45,
             BinaryOperator::Divide => 50,
@@ -85,7 +95,14 @@ impl TryFrom<&Token> for BinaryOperator {
             Token::Star => Ok(BinaryOperator::Multiply),
             Token::Slash => Ok(BinaryOperator::Divide),
             Token::Percent => Ok(BinaryOperator::Remainder),
-            found => Err(ParserError::InvalidBinaryOp {found: found.to_owned()}),
+            Token::LeftShift => Ok(BinaryOperator::BitwiseLeftShift),
+            Token::RightShift => Ok(BinaryOperator::BitwiseRightShift),
+            Token::Ampersand => Ok(BinaryOperator::BitwiseAND),
+            Token::Bar => Ok(BinaryOperator::BitwiseOR),
+            Token::Caret => Ok(BinaryOperator::BitwiseXOR),
+            found => Err(ParserError::InvalidBinaryOp {
+                found: found.to_owned(),
+            }),
         }
     }
 }
@@ -119,7 +136,9 @@ impl Display for ParserError {
                 write!(f, "Expected {}, found {:?}", expected, found)
             }
             ParserError::UnexpectedEndOfInput => write!(f, "UnexpectedEndOfInput"),
-            ParserError::InvalidBinaryOp { found } => write!(f, "Expected BinaryOperator found {:?}", found),
+            ParserError::InvalidBinaryOp { found } => {
+                write!(f, "Expected BinaryOperator found {:?}", found)
+            }
         }
     }
 }
@@ -207,7 +226,10 @@ impl Parser {
 
     /// use precedence climbing to parse binary operators
     /// `<exp> := <factor> | <exp> <binop> <exp>`
-    fn parse_exp_with_precedence(&mut self, min_precedence: i32) -> Result<Expression, ParserError> {
+    fn parse_exp_with_precedence(
+        &mut self,
+        min_precedence: i32,
+    ) -> Result<Expression, ParserError> {
         let mut left = self.parse_factor()?;
         while let Ok(op) = self.peek().and_then(BinaryOperator::try_from)
             && op.precedence() >= min_precedence
@@ -442,6 +464,208 @@ mod tests {
                     Expression::Constant(2)
                 ),
                 Expression::Constant(3)
+            )
+        )
+    }
+    #[test]
+    fn parse_bitwise_and() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::Ampersand,
+            Token::Constant(2),
+        ])
+        .parse_exp()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::Binary {
+                op: BinaryOperator::BitwiseAND,
+                left: Box::new(Expression::Constant(1)),
+                right: Box::new(Expression::Constant(2))
+            }
+        )
+    }
+    #[test]
+    fn parse_bitwise_or() {
+        let result = Parser::new(vec![Token::Constant(1), Token::Bar, Token::Constant(2)])
+            .parse_exp()
+            .unwrap();
+        assert_eq!(
+            result,
+            Expression::Binary {
+                op: BinaryOperator::BitwiseOR,
+                left: Box::new(Expression::Constant(1)),
+                right: Box::new(Expression::Constant(2))
+            }
+        )
+    }
+    #[test]
+    fn parse_bitwise_xor() {
+        let result = Parser::new(vec![Token::Constant(1), Token::Caret, Token::Constant(2)])
+            .parse_exp()
+            .unwrap();
+        assert_eq!(
+            result,
+            Expression::Binary {
+                op: BinaryOperator::BitwiseXOR,
+                left: Box::new(Expression::Constant(1)),
+                right: Box::new(Expression::Constant(2))
+            }
+        )
+    }
+    #[test]
+    fn parse_bitwise_left_shift() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::LeftShift,
+            Token::Constant(2),
+        ])
+        .parse_exp()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::Binary {
+                op: BinaryOperator::BitwiseLeftShift,
+                left: Box::new(Expression::Constant(1)),
+                right: Box::new(Expression::Constant(2))
+            }
+        )
+    }
+    #[test]
+    fn parse_bitwise_right_shift() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::RightShift,
+            Token::Constant(2),
+        ])
+        .parse_exp()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::Binary {
+                op: BinaryOperator::BitwiseRightShift,
+                left: Box::new(Expression::Constant(1)),
+                right: Box::new(Expression::Constant(2))
+            }
+        )
+    }
+    #[test]
+    fn parse_bitwise_leftshift_after_add() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::LeftShift,
+            Token::Constant(2),
+            Token::Plus,
+            Token::Constant(3),
+        ])
+        .parse_exp()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::binary(
+                BinaryOperator::BitwiseLeftShift,
+                Expression::Constant(1),
+                Expression::binary(
+                    BinaryOperator::Add,
+                    Expression::Constant(2),
+                    Expression::Constant(3)
+                )
+            )
+        )
+    }
+    #[test]
+    fn parse_bitwise_right_shift_after_add() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::RightShift,
+            Token::Constant(2),
+            Token::Plus,
+            Token::Constant(3),
+        ])
+        .parse_exp()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::binary(
+                BinaryOperator::BitwiseRightShift,
+                Expression::Constant(1),
+                Expression::binary(
+                    BinaryOperator::Add,
+                    Expression::Constant(2),
+                    Expression::Constant(3)
+                )
+            )
+        )
+    }
+    #[test]
+    fn parse_bitwise_and_after_left_shift() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::Ampersand,
+            Token::Constant(2),
+            Token::LeftShift,
+            Token::Constant(3),
+        ])
+        .parse_exp()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::binary(
+                BinaryOperator::BitwiseAND,
+                Expression::Constant(1),
+                Expression::binary(
+                    BinaryOperator::BitwiseLeftShift,
+                    Expression::Constant(2),
+                    Expression::Constant(3)
+                )
+            )
+        )
+    }
+    #[test]
+    fn parse_bitwise_xor_after_bitwise_and() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::Caret,
+            Token::Constant(2),
+            Token::Ampersand,
+            Token::Constant(3),
+        ])
+        .parse_exp()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::binary(
+                BinaryOperator::BitwiseXOR,
+                Expression::Constant(1),
+                Expression::binary(
+                    BinaryOperator::BitwiseAND,
+                    Expression::Constant(2),
+                    Expression::Constant(3)
+                )
+            )
+        )
+    }
+    #[test]
+    fn parse_bitwise_or_after_bitwise_xor() {
+        let result = Parser::new(vec![
+            Token::Constant(1),
+            Token::Bar,
+            Token::Constant(2),
+            Token::Caret,
+            Token::Constant(3),
+        ])
+        .parse_exp()
+        .unwrap();
+        assert_eq!(
+            result,
+            Expression::binary(
+                BinaryOperator::BitwiseOR,
+                Expression::Constant(1),
+                Expression::binary(
+                    BinaryOperator::BitwiseXOR,
+                    Expression::Constant(2),
+                    Expression::Constant(3)
+                )
             )
         )
     }

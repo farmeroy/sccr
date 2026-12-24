@@ -27,10 +27,12 @@ type ByteOffset = i32;
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum Reg {
-    AX,
+    AX, // Accumulator register
     R10,
-    DX,
+    DX, // Data Register
     R11,
+    CX, // Count (32bit) Register
+    CL, // Count (8bit) Register
 }
 
 impl Display for Operand {
@@ -42,6 +44,8 @@ impl Display for Operand {
                 Reg::R10 => write!(f, "%r10d"),
                 Reg::DX => write!(f, "%edx"),
                 Reg::R11 => write!(f, "%r11d"),
+                Reg::CL => write!(f, "%cl"),
+                Reg::CX => write!(f, "%ecx"),
             },
             Operand::Pseudo(v) => write!(f, "{}", v),
             Operand::Stack(v) => write!(f, "{}(%rbp)", v),
@@ -79,6 +83,11 @@ pub enum BinaryOperator {
     Add,
     Sub,
     Mult,
+    BitwiseOR,
+    BitwiseAND,
+    BitwiseXOR,
+    BitwiseLeftShift,
+    BitwiseRightShift,
 }
 
 impl Display for BinaryOperator {
@@ -87,6 +96,11 @@ impl Display for BinaryOperator {
             BinaryOperator::Add => write!(f, "addl"),
             BinaryOperator::Sub => write!(f, "subl"),
             BinaryOperator::Mult => write!(f, "imull"),
+            BinaryOperator::BitwiseOR => write!(f, "orl"),
+            BinaryOperator::BitwiseAND => write!(f, "andl"),
+            BinaryOperator::BitwiseXOR => write!(f, "xorl"),
+            BinaryOperator::BitwiseLeftShift => write!(f, "sall"),
+            BinaryOperator::BitwiseRightShift => write!(f, "sarl"),
         }
     }
 }
@@ -169,8 +183,24 @@ fn gen_instruction(instr: tacky::Instruction) -> Vec<Instruction> {
             tacky::BinaryOperator::Add => gen_binary_op(BinaryOperator::Add, src1, src2, dst),
             tacky::BinaryOperator::Subtract => gen_binary_op(BinaryOperator::Sub, src1, src2, dst),
             tacky::BinaryOperator::Multiply => gen_binary_op(BinaryOperator::Mult, src1, src2, dst),
+            tacky::BinaryOperator::BitwiseOR => {
+                gen_binary_op(BinaryOperator::BitwiseOR, src1, src2, dst)
+            }
+            tacky::BinaryOperator::BitwiseAND => {
+                gen_binary_op(BinaryOperator::BitwiseAND, src1, src2, dst)
+            }
+            tacky::BinaryOperator::BitwiseXOR => {
+                gen_binary_op(BinaryOperator::BitwiseXOR, src1, src2, dst)
+            }
+
             tacky::BinaryOperator::Divide => gen_division(src1, src2, dst, Reg::AX),
             tacky::BinaryOperator::Remainder => gen_division(src1, src2, dst, Reg::DX),
+            tacky::BinaryOperator::BitwiseLeftShift => {
+                gen_binary_op(BinaryOperator::BitwiseLeftShift, src1, src2, dst)
+            }
+            tacky::BinaryOperator::BitwiseRightShift => {
+                gen_binary_op(BinaryOperator::BitwiseRightShift, src1, src2, dst)
+            }
         },
     }
 }
@@ -287,14 +317,17 @@ fn rewrite_movs(program: Program, offset: ByteOffset) -> Program {
     for instruction in program.0.instructions {
         match instruction {
             Instruction::Mov {
+                // cannot move from stack to stack
                 src: Operand::Stack(s),
                 dst: Operand::Stack(d),
             } => {
+                // move the src to a register
                 instructions.push(Instruction::Mov {
                     src: Operand::Stack(s),
                     dst: Operand::Register(Reg::R10),
                 });
                 instructions.push(Instruction::Mov {
+                    // move from the register to a new stack
                     src: Operand::Register(Reg::R10),
                     dst: Operand::Stack(d),
                 });
@@ -326,7 +359,12 @@ fn rewrite_movs(program: Program, offset: ByteOffset) -> Program {
                 })
             }
             Instruction::Binary {
-                operator: BinaryOperator::Add,
+                operator:
+                    op @ (BinaryOperator::Add
+                    | BinaryOperator::Sub
+                    | BinaryOperator::BitwiseOR
+                    | BinaryOperator::BitwiseAND
+                    | BinaryOperator::BitwiseXOR),
                 src,
                 dst,
             } => {
@@ -335,24 +373,26 @@ fn rewrite_movs(program: Program, offset: ByteOffset) -> Program {
                     dst: Operand::Register(Reg::R10),
                 });
                 instructions.push(Instruction::Binary {
-                    operator: BinaryOperator::Add,
+                    operator: op,
                     src: Operand::Register(Reg::R10),
                     dst,
                 })
             }
             Instruction::Binary {
-                operator: BinaryOperator::Sub,
-                src,
-                dst,
+                operator:
+                    op @ (BinaryOperator::BitwiseLeftShift | BinaryOperator::BitwiseRightShift),
+                // bitwise shifts also cannot shift from stack to stack
+                src: Operand::Stack(s),
+                dst: Operand::Stack(d),
             } => {
                 instructions.push(Instruction::Mov {
-                    src,
-                    dst: Operand::Register(Reg::R10),
+                    src: Operand::Stack(s),
+                    dst: Operand::Register(Reg::CX),
                 });
                 instructions.push(Instruction::Binary {
-                    operator: BinaryOperator::Sub,
-                    src: Operand::Register(Reg::R10),
-                    dst,
+                    operator: op,
+                    src: Operand::Register(Reg::CL),
+                    dst: Operand::Stack(d),
                 })
             }
             other => instructions.push(other),

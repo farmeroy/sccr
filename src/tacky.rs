@@ -37,6 +37,11 @@ pub enum BinaryOperator {
     Multiply,
     Divide,
     Remainder,
+    BitwiseOR,
+    BitwiseAND,
+    BitwiseXOR,
+    BitwiseLeftShift,
+    BitwiseRightShift,
 }
 
 impl From<parser::BinaryOperator> for BinaryOperator {
@@ -47,6 +52,11 @@ impl From<parser::BinaryOperator> for BinaryOperator {
             parser::BinaryOperator::Subtract => BinaryOperator::Subtract,
             parser::BinaryOperator::Multiply => BinaryOperator::Multiply,
             parser::BinaryOperator::Remainder => BinaryOperator::Remainder,
+            parser::BinaryOperator::BitwiseOR => BinaryOperator::BitwiseOR,
+            parser::BinaryOperator::BitwiseAND => BinaryOperator::BitwiseAND,
+            parser::BinaryOperator::BitwiseXOR => BinaryOperator::BitwiseXOR,
+            parser::BinaryOperator::BitwiseLeftShift => BinaryOperator::BitwiseLeftShift,
+            parser::BinaryOperator::BitwiseRightShift => BinaryOperator::BitwiseRightShift,
         }
     }
 }
