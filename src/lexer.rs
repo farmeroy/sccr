@@ -22,6 +22,13 @@ pub enum Token {
     Star,
     Slash,
     Percent,
+    Ampersand,
+    Bar,
+    Caret,
+    LessThan,
+    GreaterThan,
+    LeftShift,
+    RightShift,
 }
 
 type MakeToken = fn(&str) -> Result<Token, LexError>;
@@ -52,7 +59,14 @@ static RULES: LazyLock<Vec<(Regex, MakeToken)>> = LazyLock::new(|| {
         (Regex::new(r"^\+").unwrap(), |_| Ok(Token::Plus)),
         (Regex::new(r"^\*").unwrap(), |_| Ok(Token::Star)),
         (Regex::new(r"^/").unwrap(), |_| Ok(Token::Slash)),
-        (Regex::new(r"^%").unwrap(), |_| Ok(Token::Percent)),
+        (Regex::new(r"^\%").unwrap(), |_| Ok(Token::Percent)),
+        (Regex::new(r"^\&").unwrap(), |_| Ok(Token::Ampersand)),
+        (Regex::new(r"^\|").unwrap(), |_| Ok(Token::Bar)),
+        (Regex::new(r"^\^").unwrap(), |_| Ok(Token::Caret)),
+        (Regex::new(r"^<").unwrap(), |_| Ok(Token::LessThan)),
+        (Regex::new(r"^>").unwrap(), |_| Ok(Token::GreaterThan)),
+        (Regex::new(r"^>>").unwrap(), |_| Ok(Token::RightShift)),
+        (Regex::new(r"^<<").unwrap(), |_| Ok(Token::LeftShift)),
     ]
 });
 
@@ -205,5 +219,33 @@ mod tests {
     #[test]
     fn lexes_binary_op_remainder() {
         assert_eq!(lex("%").unwrap(), vec![Token::Percent])
+    }
+    #[test]
+    fn lexes_token_ampersand() {
+        assert_eq!(lex("&").unwrap(), vec![Token::Ampersand])
+    }
+    #[test]
+    fn lexes_token_bar() {
+        assert_eq!(lex("|").unwrap(), vec![Token::Bar])
+    }
+    #[test]
+    fn lexes_token_carret() {
+        assert_eq!(lex("^").unwrap(), vec![Token::Caret])
+    }
+    #[test]
+    fn lexes_token_less_than() {
+        assert_eq!(lex("<").unwrap(), vec![Token::LessThan])
+    }
+    #[test]
+    fn lexes_token_greater_than() {
+        assert_eq!(lex(">").unwrap(), vec![Token::GreaterThan])
+    }
+    #[test]
+    fn lexes_token_right_shift() {
+        assert_eq!(lex(">>").unwrap(), vec![Token::RightShift])
+    }
+    #[test]
+    fn lexes_token_left_shift() {
+        assert_eq!(lex("<<").unwrap(), vec![Token::LeftShift])
     }
 }
